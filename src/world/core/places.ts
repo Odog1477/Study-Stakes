@@ -2,7 +2,7 @@
 // and an entry here. Pure data: no React, no three.js.
 import { HOME, OBSTACLES, SPOTS, type Rect, type Spot } from './homeLayout';
 import type { Point } from './pathfinding';
-import { TOWN, TOWN_OBSTACLES, TOWN_SPOTS } from './townLayout';
+import { TOWN, TOWN_OBSTACLES, TOWN_SPOTS, townHeight } from './townLayout';
 
 export type PlaceId = 'square' | 'home';
 
@@ -20,6 +20,10 @@ export interface Place {
   radius?: number;
   /** Pathfinding cell size. Larger places use coarser cells. */
   step?: number;
+  /** Ground height, for places with levels. */
+  height?: (x: number, z: number) => number;
+  /** Avatar size against real-world proportions. */
+  scale?: number;
   obstacles: Rect[];
   spots: readonly Spot<string>[];
   start: Arrival;
@@ -35,13 +39,14 @@ export const PLACES: Record<PlaceId, Place> = {
     id: 'square',
     name: 'Lantern Square',
     size: TOWN.size,
-    radius: TOWN.radius,
+    height: townHeight,
+    scale: 1.14,
     step: 0.25,
     obstacles: TOWN_OBSTACLES,
     spots: TOWN_SPOTS,
-    start: { at: [2.2, 2.6], yaw: 0.78 },
-    from: { home: { at: [-4.6, 0.9], yaw: 1.57 } },
-    doors: { cottage: 'home' },
+    start: { at: [2.2, 4.0], yaw: 0.78 },
+    from: { home: { at: [-17, 3], yaw: 1.57 } },
+    doors: { house: 'home' },
   },
 };
 

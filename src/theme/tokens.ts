@@ -2,50 +2,51 @@
 // no raw colours, sizes or fonts elsewhere.
 import { Platform, type TextStyle } from 'react-native';
 
-/** "Blue hour": cool dusk surfaces, with lantern light for anything you can act on. */
+/** Colours taken from the town: twilight and slate, cream stucco, lamplight, brick, paint. */
 export const palette = {
-  dusk950: '#1E2138',
-  dusk900: '#282C48',
-  dusk850: '#313657',
-  dusk800: '#3C4270',
-  mist400: '#9DB8D9',
-  mist200: '#C3C7E4',
-  cream50: '#FFF7EA',
-  lantern400: '#FFC27A',
-  coral400: '#F2958C',
-  moss400: '#9CCBA6',
-  ink900: '#2F2C4A',
+  twilight950: '#1F2634',
+  twilight900: '#2A3242',
+  twilight850: '#343D4F',
+  twilight800: '#424C60',
+  mist200: '#CBD0D6',
+  cream50: '#F8EEDB',
+  gold400: '#EBB772',
+  walnut800: '#4A3328',
+  walnut950: '#33231B',
+  terracotta400: '#E39A7E',
+  sage300: '#B0BF9F',
+  dustyBlue300: '#A3B9CA',
 };
 
 export const color = {
-  bg: palette.dusk950,
-  surface: palette.dusk900,
-  surfaceRaised: palette.dusk850,
-  surfaceHigh: palette.dusk800,
-  border: 'rgba(255,247,234,0.08)',
-  borderStrong: 'rgba(255,247,234,0.18)',
+  bg: palette.twilight950,
+  surface: palette.twilight900,
+  surfaceRaised: palette.twilight850,
+  surfaceHigh: palette.twilight800,
+  border: 'rgba(248,238,219,0.08)',
+  borderStrong: 'rgba(248,238,219,0.18)',
   text: palette.cream50,
   textSecondary: palette.mist200,
-  textMuted: 'rgba(195,199,228,0.72)',
-  accent: palette.lantern400,
-  accentText: '#3A2410',
-  accentSoft: 'rgba(255,194,122,0.15)',
-  sage: palette.mist400,
-  sageSoft: 'rgba(157,184,217,0.15)',
-  success: palette.moss400,
-  successSoft: 'rgba(156,203,166,0.15)',
-  danger: palette.coral400,
-  dangerSoft: 'rgba(242,149,140,0.15)',
-  overlay: 'rgba(18,19,36,0.8)',
+  textMuted: 'rgba(203,208,214,0.74)',
+  accent: palette.gold400,
+  accentText: palette.walnut950,
+  accentSoft: 'rgba(235,183,114,0.15)',
+  sage: palette.dustyBlue300,
+  sageSoft: 'rgba(163,185,202,0.15)',
+  success: palette.sage300,
+  successSoft: 'rgba(176,191,159,0.15)',
+  danger: palette.terracotta400,
+  dangerSoft: 'rgba(227,154,126,0.15)',
+  overlay: 'rgba(20,24,34,0.8)',
 };
 
 /** Controls that sit on top of the 3D world, and the in-game phone. */
 export const world = {
   paper: palette.cream50,
-  ink: palette.ink900,
-  shell: '#C9BDF2',
-  scrim: 'rgba(24,24,48,0.5)',
-  apps: { lantern: '#FFC27A', mist: '#A9C6E8', rose: '#F2B3B5', lavender: '#CDBEF0', moss: '#A9D3AC', sand: '#EBD6B4' },
+  ink: palette.walnut950,
+  shell: palette.walnut800,
+  scrim: 'rgba(24,26,36,0.42)',
+  apps: { lantern: palette.gold400, mist: '#8FA6B8', rose: '#CF8D77', lavender: '#A99DB8', moss: '#A3B094', sand: '#DCC7A0' },
 };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32, xxxl: 48 } as const;

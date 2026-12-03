@@ -18,6 +18,9 @@ export function isFree(obstacles: Rect[], half: number, x: number, z: number, r 
   return !obstacles.some((o) => x > o.minX - r && x < o.maxX + r && z > o.minZ - r && z < o.maxZ + r);
 }
 
+// Testing every cell of a whole town is slow on a phone, and the answer never changes.
+const grids = new WeakMap<Rect[], boolean[]>();
+
 function clearLine(obstacles: Rect[], half: number, a: Point, b: Point, radius?: number) {
   const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.05);
   for (let i = 1; i < n; i++) {
@@ -35,7 +38,8 @@ export function findPath(obstacles: Rect[], size: number, from: Point, to: Point
   const half = size / 2;
   const n = Math.round(size / step);
   const at = (i: number): Point => [((i % n) + 0.5) * step - half, (Math.floor(i / n) + 0.5) * step - half];
-  const free = Array.from({ length: n * n }, (_, i) => isFree(obstacles, half, ...at(i), undefined, radius));
+  const free = grids.get(obstacles) ?? Array.from({ length: n * n }, (_, i) => isFree(obstacles, half, ...at(i), undefined, radius));
+  grids.set(obstacles, free);
   const nearest = (p: Point, ok: (i: number) => boolean) => {
     let best = -1;
     let bestD = Infinity;

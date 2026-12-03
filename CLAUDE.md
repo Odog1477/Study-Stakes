@@ -57,11 +57,12 @@ TypeScript strict, Supabase JS 2. No `ios/` or `android/` (generated), no
 
 - `src/lib/auth.tsx`, `account.tsx`: session, then wallet, cosmetics, config
   and active session. Wallet and session updates arrive over Realtime.
-- `src/app/(tabs)/`: Home, Focus, Room, Progress, Profile. The app opens on Focus. Pushed screens: `setup`,
-  `session/[id]`, `shop`, `world`. Dev builds also have `world-lab`.
+- `src/app/index.tsx`: the town, at `/`. The app opens here, with no tab bar.
+- `src/app/(tabs)/`: Home, Focus (`/focus`), Room, Progress, Profile. Reached only from
+  Account, "Classic view"; Profile has "Back to town". Kept as a safety net. Pushed
+  screens: `setup`, `session/[id]`, `shop`. Dev builds also have `world-lab`.
 - `src/components/RoomScene.tsx`: the 2D SVG room used by the other tabs, and
   the fallback if Home cannot start 3D.
-- `src/app/world.tsx`: the town. Opened with "Go outside" on the Home tab.
 - `src/components/Phone.tsx`: the in-game phone. It hosts the existing tab screens
   unchanged. `usePhone()` tells a screen it is inside the phone, so its links open
   phone apps instead of leaving the world.
@@ -93,26 +94,36 @@ from forfeits only. Tunables are in the single-row `app_config` table.
   desktop browser: 15 draw calls. Not yet measured on a phone. The room is about
   93k triangles, over the 80k blueprint budget.
 
-Assumptions, not approved decisions: Home is the first of five tabs; the room is
+Assumptions, not approved decisions: the room is
 5 x 5 m with all furniture fixed; the equipped room sets only the wall colour; the
 equipped outfit sets avatar colours and hat; night runs 17:00 to 07:00 local time;
 idle motion is capped near 30 fps; all models are made in code.
 
-## Town prototype
+## Town
+
+The second version. The first (a round island) was rejected as art direction and is
+preserved at `bc90a57`. Design intent is in `docs/WORLD.md`.
 
 - `places.ts` registers every place. A new place needs a layout file, a model
   script and an entry there. `director.ts` is the transition state machine.
-- `townLayout.ts` is shared by the app and `tools/assets/make-town-glb.mjs`. After
-  moving anything, rebake (about 2 minutes; `RAYS=32` for a preview) and run the tests.
-- One place is mounted at a time, and one GL canvas. The Home tab unmounts its
-  canvas while `/world` is open.
-- The bake needs slopes steeper than the camera angle to be visible (see the cliff).
-- `RoomLook` takes the outdoor `SKY` shader, which also lowers the sun strength.
-- Long-press the place name in a dev build for a performance readout. Desktop browser at
-  393x852: 14 draw calls, 91k triangles, 31 fps idle (capped), 60 fps walking. **Not
-  measured on a phone.**
-- The library has no interior: its card starts session setup. Stars, lanterns and the
-  clock are decorative. No audio or haptics.
+- `townLayout.ts` (districts, heights, stairs, obstacles, lamps, spots) is shared by the
+  app and `tools/assets/make-town-glb.mjs`. After moving anything, rebake
+  (`RAYS=112`, several minutes; `RAYS=16` for a preview) and run the tests.
+- The ground steps up away from the camera, so streets stay visible. Ledges are covered
+  by obstacles, so pathfinding knows nothing about height.
+- `TownCamera.tsx` is a perspective camera that moves but never turns. The bake drops
+  faces pointing away from it, with a margin.
+- `townLook.ts` draws materials (brick, setts, slate and so on) in the shader, with no
+  textures. The material id is in `_DAY.a` and must match `M` in the model script.
+- The `north`, `west` and `trees` meshes thin out in front of the player. They use
+  `discard`, which costs phones hidden-surface removal, so do not extend it lightly.
+- Keep every mesh under 65,535 vertices. Split `current.g` groups if needed.
+- Only one GL canvas may be mounted. The town unmounts its own on `/home` and `/world-lab`.
+- Long-press the district name in a dev build for a performance readout. Desktop browser
+  at 393x852: 21 draw calls, 194k triangles, 31 fps idle (capped), 60 fps walking. **Not measured on a phone**, and about
+  twice the triangles of the first town.
+- No building has an interior except Home: cards open the existing features. No audio,
+  haptics or other people.
 
 ## 3D implementation (Phase 0)
 
@@ -143,14 +154,16 @@ battery, and Android have no recorded measurement.
 4. 2026-12-01: blueprint and Phase 0 World lab, then the `three` crash fix.
 5. 2026-12-02: Home tab with a light-baked 3D room and walking avatar.
 
-6. 2026-12-02: town prototype, in-game phone and blue-hour palette (not yet approved).
+6. 2026-12-02: island town prototype, in-game phone and blue-hour palette.
+7. 2026-12-02: owner rejected the island's art direction. Terraced town, app opens in the
+   world without tabs, new palette (not yet approved).
 
 ## Decisions
 
 Settled in code: coins only (real money waits on legal review), server
 authority, pools as rolling cohorts, Fraunces and Inter.
-The blue-hour palette replaced the Evergreen colours in `tokens.ts`; the owner asked for
-the green to be reconsidered but has not approved the new values (W2).
+The owner asked for a world-first app without bottom tabs (W4). The palette in `tokens.ts`
+(twilight, cream, gold, walnut, sage, dusty blue) is not approved (W2).
 
 Not recorded as approved: everything in `docs/BLUEPRINT.md` section 12
 (D1-D10) and the economy in 6.4. Treat them as proposals. README "Open

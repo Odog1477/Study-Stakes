@@ -5,6 +5,7 @@
 // moonlight and lamplight (each with shadows and bounced light). The phone only
 // blends them, so soft lighting costs almost nothing at runtime.
 //   COLOR_0 rgb = sqrt(linear albedo), a = glow     _DAY/_NIGHT/_LAMP = sqrt(light / 4)
+//   _DAY a = material pattern id (townLook.ts), _NIGHT a = random per part
 // The camera never rotates, so faces pointing away from it are dropped.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -24,6 +25,8 @@ export const noise = (x, y) => {
 };
 
 // --- scene assembly -------------------------------------------------------
+/** Mesh that new parts join when they do not name one. */
+export const current = { g: 'room' };
 const parts = [];
 let base = new THREE.Matrix4();
 export function at(p, rotY, fn) {
@@ -33,7 +36,7 @@ export function at(p, rotY, fn) {
   base = keep;
 }
 // cf(color, x, y, z) may tint by local position. thin: normals turned to camera.
-export function add(geo, color, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], g = 'room', glow = 0, occ = true, cf, thin = false } = {}) {
+export function add(geo, color, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], g = current.g, glow = 0, occ = true, cf, thin = false, mat = 0, round } = {}) {
   let q = geo.clone();
   q.deleteAttribute('uv');
   if (!q.index) q = mergeVertices(q, 1e-5);
@@ -45,11 +48,14 @@ export function add(geo, color, { p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], g
   }
   const m = new THREE.Matrix4().compose(new THREE.Vector3(...p), new THREE.Quaternion().setFromEuler(new THREE.Euler(...r)), new THREE.Vector3(...(Array.isArray(s) ? s : [s, s, s])));
   q.applyMatrix4(base.clone().multiply(m));
-  if (thin) {
+  if (round) { // foliage: shade as one soft volume around this point
+    const n = q.attributes.normal, v = q.attributes.position, o = new THREE.Vector3(...round).applyMatrix4(base), d = new THREE.Vector3();
+    for (let i = 0; i < n.count; i++) { d.fromBufferAttribute(v, i).sub(o).normalize(); n.setXYZ(i, d.x, d.y, d.z); }
+  } else if (thin) {
     const n = q.attributes.normal;
     for (let i = 0; i < n.count; i++) if (n.getX(i) + n.getY(i) + n.getZ(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
   }
-  parts.push({ q, col, g, glow, occ, thin });
+  parts.push({ q, col, g, glow, occ, thin, mat, id: parts.length });
 }
 
 // Box with softened edges, subdivided so baked light has somewhere to live.
@@ -127,7 +133,7 @@ export function vine(x, y, z, len, out) {
 }
 
 /** Traces the light for everything added so far and writes assets/world/models/<name>.glb. */
-export function bake({ name, groups, pivots = {}, lights, sunDir, moon = [0.42, 0.62, 1.1], nightSky = [0.1, 0.135, 0.25], generator }) {
+export function bake({ name, groups, pivots = {}, lights, sunDir, moon = [0.42, 0.62, 1.1], nightSky = [0.1, 0.135, 0.25], view = [1, 1, 1], margin = 0, sunColor = [6.2, 4.5, 2.7], generator }) {
 let nv = 0, nt = 0;
 for (const p of parts) { p.v0 = nv; nv += p.q.attributes.position.count; nt += p.q.index.count / 3; }
 const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Float32Array(nv * 3), I = new Uint32Array(nt * 3), solid = new Uint8Array(nt);
@@ -205,10 +211,11 @@ for (let i = 0; i < nv; i++) {
     let s = 0;
     for (const d of sunRays) if (trace(x, y, z, d.x, d.y, d.z, 30, true) < 0) s++;
     s = (s / sunRays.length) * sd;
-    direct[o] += s * 6.2; direct[o + 1] += s * 4.5; direct[o + 2] += s * 2.7;
+    for (let c = 0; c < 3; c++) direct[o + c] += s * sunColor[c];
     for (let c = 0; c < 3; c++) direct[o + 3 + c] += s * moon[c];
   }
   for (const l of lights) {
+    if (l.reach && hypot(l.p[0] - x, l.p[1] - y, l.p[2] - z) > l.reach) continue;
     let sum = 0;
     for (const j of ico) {
       let dx = l.p[0] + j[0] * l.radius - x, dy = l.p[1] + j[1] * l.radius - y, dz = l.p[2] + j[2] * l.radius - z;
@@ -267,22 +274,25 @@ for (const g of groups) {
       const t = [ix[i] + p.v0, ix[i + 1] + p.v0, ix[i + 2] + p.v0];
       const a = new THREE.Vector3().fromArray(P, t[0] * 3), n = new THREE.Vector3().fromArray(P, t[1] * 3).sub(a).cross(new THREE.Vector3().fromArray(P, t[2] * 3).sub(a));
       if (n.lengthSq() < 1e-16) continue;
-      const facing = n.x + n.y + n.z;
-      if (!p.thin && facing <= 0) continue;
+      const facing = n.x * view[0] + n.y * view[1] + n.z * view[2];
+      // A perspective camera sees a little past the silhouette, so keep a margin.
+      if (!p.thin && (margin ? facing / n.length() < -margin : facing <= 0)) continue;
       if (p.thin && facing < 0) t.reverse();
-      for (const v of t) { if (!remap.has(v)) { remap.set(v, src.length); src.push([v, p.glow]); } idx.push(remap.get(v)); }
+      for (const v of t) { if (!remap.has(v)) { remap.set(v, src.length); src.push([v, p]); } idx.push(remap.get(v)); }
     }
   }
   kept += idx.length / 3;
   const n = src.length, pos = new Float32Array(n * 3), col = new Uint8Array(n * 4), L = [0, 1, 2].map(() => new Uint8Array(n * 4));
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-  src.forEach(([v, glow], i) => {
+  src.forEach(([v, part], i) => {
     for (let k = 0; k < 3; k++) {
       const q = Math.fround(P[v * 3 + k] - pv[k]); pos[i * 3 + k] = q; lo[k] = min(lo[k], q); hi[k] = max(hi[k], q);
       col[i * 4 + k] = enc(A[v * 3 + k], 1);
       for (let c = 0; c < 3; c++) L[c][i * 4 + k] = enc(total[v * 9 + c * 3 + k], 4);
     }
-    col[i * 4 + 3] = enc(glow, 2);
+    col[i * 4 + 3] = enc(part.glow, 2);
+    L[0][i * 4 + 3] = part.mat * 12;
+    L[1][i * 4 + 3] = (part.id * 97) % 256;
   });
   const u8 = { componentType: 5121, normalized: true, count: n, type: 'VEC4' };
   const attributes = {

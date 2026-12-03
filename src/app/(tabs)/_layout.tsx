@@ -24,9 +24,8 @@ export default function TabsLayout() {
           paddingTop: 6,
         },
       }}>
-      {/* Listed first, but the app still opens on Focus ("/"). */}
       <Tabs.Screen name="home" options={{ title: 'Home', tabBarIcon: icon('home') }} />
-      <Tabs.Screen name="index" options={{ title: 'Focus', tabBarIcon: icon('target') }} />
+      <Tabs.Screen name="focus" options={{ title: 'Focus', tabBarIcon: icon('target') }} />
       <Tabs.Screen name="room" options={{ title: 'Room', tabBarIcon: icon('layout') }} />
       <Tabs.Screen name="progress" options={{ title: 'Progress', tabBarIcon: icon('bar-chart-2') }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: icon('user') }} />

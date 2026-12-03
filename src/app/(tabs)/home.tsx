@@ -78,7 +78,7 @@ export default function Home() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   // The town has its own canvas, and only one should be in memory.
-  const inTown = usePathname() === '/world';
+  const inTown = usePathname() === '/';
   const { wallet, equipped, activeSession, catalog } = useAccount();
   const sessions = useSessions();
   const stats = sessions ? computeStats(sessions) : null;
@@ -227,7 +227,7 @@ export default function Home() {
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg, gap: space.md }}>
         <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Button title="Go outside" icon="map" size="sm" variant="secondary" onPress={() => router.push('/world')} style={{ minHeight: 46, marginRight: 'auto', borderRadius: radius.pill }} />
+          <Button title="Go outside" icon="map" size="sm" variant="secondary" onPress={() => router.dismissTo('/')} style={{ minHeight: 46, marginRight: 'auto', borderRadius: radius.pill }} />
           <RoundToggle icon="lamp" label="Lamps" on={lamps} onPress={() => setLamps((v) => !v)} />
           <RoundToggle icon="moon" label="Night" on={night} onPress={() => setNight((v) => !v)} />
         </View>

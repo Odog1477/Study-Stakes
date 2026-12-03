@@ -21,12 +21,14 @@ const APPS: { id: PhoneApp | 'focus'; label: string; icon: IconName; tint: strin
   { id: 'profile', label: 'Account', icon: 'user', tint: world.apps.sand },
 ];
 
-const SCREENS: Record<Exclude<PhoneApp, 'map'>, ComponentType> = { progress: Progress, room: Room, shop: Shop, profile: Profile };
+const SCREENS: Record<Exclude<PhoneApp, 'map' | 'shop'>, ComponentType> = { progress: Progress, room: Room, profile: Profile };
 
 const FILL = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 } as const;
 
 interface Props {
   open: boolean;
+  /** Which half of the shop to show first. */
+  shopTab?: 'Rooms' | 'Outfits';
   /** App to show first, or null for the phone's home screen. */
   initial: PhoneApp | null;
   onClose: () => void;
@@ -46,7 +48,7 @@ export function Phone(props: Props) {
   return mounted ? <Handset {...props} onClosed={() => setMounted(false)} /> : null;
 }
 
-function Handset({ open, initial, onClose, onClosed, onFocus, map, footer, reduced }: Props & { onClosed: () => void }) {
+function Handset({ open, shopTab, initial, onClose, onClosed, onFocus, map, footer, reduced }: Props & { onClosed: () => void }) {
   const insets = useSafeAreaInsets();
   const [app, setApp] = useState<PhoneApp | null>(initial);
   const [rise] = useState(() => new Animated.Value(0));
@@ -76,7 +78,7 @@ function Handset({ open, initial, onClose, onClosed, onFocus, map, footer, reduc
   }, [app, onClose]);
 
   const now = new Date();
-  const Screen = app && app !== 'map' ? SCREENS[app] : null;
+  const Screen = app && app !== 'map' && app !== 'shop' ? SCREENS[app] : null;
 
   return (
     <View accessibilityViewIsModal pointerEvents={open ? 'auto' : 'none'} style={FILL}>
@@ -113,7 +115,7 @@ function Handset({ open, initial, onClose, onClosed, onFocus, map, footer, reduc
             {app ? (
               <View style={{ flex: 1 }}>
                 <PhoneContext.Provider value={setApp}>
-                  {Screen ? <Screen /> : <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.md }}>{map}</ScrollView>}
+                  {app === 'shop' ? <Shop start={shopTab} /> : Screen ? <Screen /> : <ScrollView contentContainerStyle={{ padding: space.xl, gap: space.md }}>{map}</ScrollView>}
                 </PhoneContext.Provider>
               </View>
             ) : (

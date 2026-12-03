@@ -52,16 +52,9 @@ function baked(u: Shared, tint: string) {
 }
 
 export class RoomLook {
-  private readonly u = uniforms();
+  protected readonly u = uniforms();
   private day = 0;
   private lamp = 1;
-
-  /** `sky` replaces the indoor backdrop with an outdoor one. */
-  constructor(sky?: string) {
-    if (!sky) return;
-    this.backdrop.fragmentShader = sky;
-    this.u.uSun.value = 0.66; // open ground catches far more sun than a room
-  }
 
   readonly room = baked(this.u, '#FFFFFF');
   readonly walls = baked(this.u, WALL_TINT.library);
@@ -171,24 +164,6 @@ export class RoomLook {
     return { day: uDay.value, lamp: uLamp.value, moving };
   }
 }
-
-/** Blue-hour sky with stars and drifting mist, for outdoor places. */
-export const SKY = `
-  uniform float uDay; uniform float uLamp; uniform float uTime; varying vec2 vUv;
-  ${HASH}
-  void main() {
-    float y = vUv.y;
-    vec3 night = mix(vec3(0.38, 0.34, 0.54), vec3(0.2, 0.22, 0.4), smoothstep(0.0, 0.45, y));
-    night = mix(night, vec3(0.1, 0.12, 0.25), smoothstep(0.4, 1.0, y));
-    vec2 g = vUv * vec2(34.0, 70.0);
-    float star = step(0.975, hash(floor(g))) * smoothstep(0.16, 0.0, length(fract(g) - 0.5));
-    night += star * smoothstep(0.35, 0.8, y) * (0.55 + 0.3 * sin(uTime + hash(floor(g) + 3.0) * 40.0));
-    vec3 day = mix(vec3(0.98, 0.86, 0.79), vec3(0.72, 0.82, 0.93), smoothstep(0.0, 0.55, y));
-    day = mix(day, vec3(0.5, 0.67, 0.88), smoothstep(0.5, 1.0, y));
-    float mist = 0.5 + 0.5 * sin(vUv.x * 5.0 + uTime * 0.05 + 2.0 * sin(y * 9.0 - uTime * 0.04));
-    vec3 c = mix(night, day, uDay) + mist * smoothstep(0.5, 0.05, y) * mix(0.045, 0.06, uDay);
-    gl_FragColor = vec4(c + (hash(gl_FragCoord.xy) - 0.5) / 160.0, 1.0);
-  }`;
 
 /** Screen-aligned axes for the fixed isometric camera. */
 export const SCREEN_RIGHT = new Vector3(1, 0, -1).normalize();

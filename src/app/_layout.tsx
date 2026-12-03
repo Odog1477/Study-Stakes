@@ -16,8 +16,10 @@ function RootNavigator() {
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: 'fade' }}>
       <Stack.Protected guard={signedIn}>
+        {/* The town. Listed first, so signing in lands here. */}
+        <Stack.Screen name="index" />
+        {/* The old tab layout, reached from Account as "Classic view". */}
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="world" options={{ gestureEnabled: false }} />
         <Stack.Screen name="setup" options={{ animation: 'slide_from_bottom' }} />
         {/* No swipe-back during a session: leaving must be a deliberate choice. */}
         <Stack.Screen name="session/[id]" options={{ gestureEnabled: false }} />

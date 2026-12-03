@@ -1,25 +1,26 @@
-// The town square: baked model, lamp halos, dust, and tap targets.
+// The town: baked model in district-sized meshes, lamp halos and tap targets.
 import { useEffect, useMemo } from 'react';
-import type { Mesh } from 'three';
+import { Mesh } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { ASSETS } from '../assets/manifest';
-import { TOWN, TOWN_LAMPS, TOWN_SPOTS, type TownSpotId } from '../core/townLayout';
+import { LOW, TOWN_LAMPS, TOWN_SPOTS, townHit, type TownSpotId } from '../core/townLayout';
 import { useLoader, type ThreeEvent } from './fiber';
 import { haloGeometry } from './HomeRoom';
-import type { RoomLook } from './roomLook';
+import type { TownLook } from './townLook';
+
+/** Meshes that can hide the player: the two rows below the upper streets, and trees. */
+const IN_FRONT = new Set(['north', 'west', 'trees']);
 
 interface Props {
-  look: RoomLook;
+  look: TownLook;
   onFloor: (x: number, z: number) => void;
   onSpot: (id: TownSpotId) => void;
 }
 
-const PARTS = ['ground', 'room', 'nature'];
-
 export function TownSquare({ look, onFloor, onSpot }: Props) {
   const gltf = useLoader(GLTFLoader, ASSETS.town_square.source as unknown as string);
-  const parts = useMemo(() => PARTS.map((name) => (gltf.scene.getObjectByName(name) as Mesh).geometry), [gltf]);
+  const parts = useMemo(() => gltf.scene.children.filter((c): c is Mesh => c instanceof Mesh), [gltf]);
   const halo = useMemo(() => haloGeometry(TOWN_LAMPS), []);
   useEffect(() => () => halo.dispose(), [halo]);
 
@@ -28,20 +29,23 @@ export function TownSquare({ look, onFloor, onSpot }: Props) {
       <mesh material={look.backdrop} frustumCulled={false} renderOrder={-10}>
         <planeGeometry args={[2, 2]} />
       </mesh>
-      {parts.map((g, i) => (
-        <mesh key={PARTS[i]} geometry={g} material={look.room} />
+      {parts.map((p) => (
+        <mesh key={p.name} geometry={p.geometry} material={IN_FRONT.has(p.name) ? look.seeThrough : look.town} />
       ))}
       <mesh geometry={halo} material={look.halo} renderOrder={10} />
 
-      {/* Tap targets. Hidden meshes are still hit-tested. */}
+      {/* Tap targets. Hidden meshes are still hit-tested. The plane only supplies the
+          ray; townHit works out which level of the town it lands on. */}
       <mesh
         visible={false}
+        position-y={LOW - 0.2}
         rotation-x={-Math.PI / 2}
         onClick={(e: ThreeEvent<MouseEvent>) => {
           e.stopPropagation();
-          onFloor(e.point.x, e.point.z);
+          const hit = townHit(e.ray.origin, e.ray.direction);
+          if (hit) onFloor(...hit);
         }}>
-        <circleGeometry args={[TOWN.island, 24]} />
+        <planeGeometry args={[160, 160]} />
       </mesh>
       {TOWN_SPOTS.map((s) => (
         <mesh

@@ -14,6 +14,8 @@ export interface Goal {
   seq: number;
   to?: Point;
   spot?: string;
+  /** Appear there instead of walking, for the map. */
+  warp?: boolean;
 }
 
 const SPEED = 1.15;
@@ -29,6 +31,7 @@ const newState = (start: Arrival) => ({
   arrived: true,
   x: start.at[0],
   z: start.at[1],
+  y: NaN,
   yaw: start.yaw,
   phone: 0,
   sit: 0,
@@ -57,7 +60,7 @@ export function WorldAvatar({ goal, outfitId = 'hoodie', ambient, onArrive, plac
   const mats = useMemo(
     () => ({
       figure: new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }),
-      handset: new MeshBasicMaterial({ color: '#C9BDF2' }),
+      handset: new MeshBasicMaterial({ color: '#4A3328' }),
       shadow: new MeshBasicMaterial({ color: '#1B0F08', transparent: true, opacity: 0.3, depthWrite: false }),
     }),
     [],
@@ -91,6 +94,13 @@ export function WorldAvatar({ goal, outfitId = 'hoodie', ambient, onArrive, plac
       const to = spotById(place, goal.spot)?.stand ?? goal.to;
       if (s.sitting && goal.spot === s.spot) {
         onArrive(s.spot);
+      } else if (to && goal.warp) {
+        [s.x, s.z] = to;
+        s.y = place.height?.(s.x, s.z) ?? 0;
+        s.path = [];
+        s.spot = goal.spot ?? null;
+        s.sitting = false;
+        s.arrived = false;
       } else if (to) {
         // Leave the chair from its open side before walking anywhere.
         const from: Point = (s.sitting && spotById(place, s.spot)?.stand) || [s.x, s.z];
@@ -136,6 +146,9 @@ export function WorldAvatar({ goal, outfitId = 'hoodie', ambient, onArrive, plac
       }
     }
 
+    const ground = place.height?.(s.x, s.z) ?? 0;
+    s.y = Number.isNaN(s.y) ? ground : ease(s.y, ground, dt, 18);
+
     const sitTo = s.sitting ? 1 : 0;
     s.walk = ease(s.walk, s.path.length ? 1 : 0, dt, 10);
     s.sit = ease(s.sit, sitTo, dt, 6);
@@ -149,7 +162,7 @@ export function WorldAvatar({ goal, outfitId = 'hoodie', ambient, onArrive, plac
     const swing = Math.sin(s.stride) * 0.75 * s.walk;
     const write = Math.sin(s.t * 5) * 0.05 * s.sit;
     const glance = Math.sin(s.t * 0.45) * Math.sin(s.t * 0.23);
-    root.current.position.set(s.x, s.sit * 0.19, s.z);
+    root.current.position.set(s.x, s.y + s.sit * 0.19, s.z);
     root.current.rotation.y = s.yaw;
     torso.current.position.y = Math.abs(Math.sin(s.stride)) * 0.028 * s.walk + Math.sin(s.t * 2) * 0.008;
     torso.current.rotation.set(s.sit * 0.08, 0, Math.sin(s.stride) * 0.035 * s.walk);
@@ -160,7 +173,7 @@ export function WorldAvatar({ goal, outfitId = 'hoodie', ambient, onArrive, plac
     if (handset.current) handset.current.scale.setScalar(Math.max(0.001, s.phone));
     head.current.rotation.set(s.sit * 0.2 + s.phone * 0.22 + Math.sin(s.t * 0.7) * 0.02, glance * 0.3 * (1 - s.walk) * (1 - s.sit * 0.7), Math.sin(s.t * 0.5) * 0.03);
     eyes.current.scale.y = s.t % 4.1 > 3.97 ? 0.12 : 1;
-    shadow.current.position.set(s.x, 0.034, s.z);
+    shadow.current.position.set(s.x, s.y + 0.034, s.z);
 
     if (moving || s.walk > 0.01 || Math.abs(s.phone - hold) > 0.005 || Math.abs(s.sit - sitTo) > 0.005) invalidate();
   });
@@ -170,7 +183,7 @@ export function WorldAvatar({ goal, outfitId = 'hoodie', ambient, onArrive, plac
       <mesh ref={shadow} rotation-x={-Math.PI / 2} material={mats.shadow} renderOrder={1}>
         <circleGeometry args={[0.21, 28]} />
       </mesh>
-      <group ref={root}>
+      <group ref={root} scale={place.scale ?? 1}>
         <mesh ref={legL} geometry={body.legL} material={mats.figure} position={[0.085, 0.36, 0]} />
         <mesh ref={legR} geometry={body.legR} material={mats.figure} position={[-0.085, 0.36, 0]} />
         <group ref={torso}>

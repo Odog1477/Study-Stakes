@@ -12,9 +12,9 @@ import { color, radius, space } from '@/theme/tokens';
 
 const TABS = ['Rooms', 'Outfits'] as const;
 
-export default function Shop() {
+export default function Shop({ start = 'Rooms' }: { start?: (typeof TABS)[number] }) {
   const { catalog, owned, equipped, wallet, refresh } = useAccount();
-  const [tab, setTab] = useState<(typeof TABS)[number]>('Rooms');
+  const [tab, setTab] = useState<(typeof TABS)[number]>(start);
   const [busy, setBusy] = useState<string | null>(null);
   const type: ItemType = tab === 'Rooms' ? 'room' : 'outfit';
   const items = catalog.filter((c) => c.item_type === type);

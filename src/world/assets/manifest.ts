@@ -40,7 +40,7 @@ export const ASSETS = {
     category: 'structure',
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro asset import
     source: require('../../../assets/world/models/town_square.glb'),
-    tris: 82000,
+    tris: 184700,
     origin: 'Modelled and light-baked by tools/assets/make-town-glb.mjs',
   },
 } satisfies Record<string, AssetEntry>;

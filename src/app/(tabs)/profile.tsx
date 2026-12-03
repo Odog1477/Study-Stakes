@@ -100,7 +100,12 @@ export default function Profile() {
 
       <Card style={{ paddingVertical: space.xs }}>
         <Row icon="shopping-bag" title="Shop" subtitle="Rooms and outfits" onPress={() => (phone ? phone('shop') : router.push('/shop'))} />
-        <Row icon="bar-chart-2" title="Session history" subtitle="Sessions and coin movements" onPress={() => (phone ? phone('progress') : router.navigate('/progress'))} last={!__DEV__} />
+        <Row icon="bar-chart-2" title="Session history" subtitle="Sessions and coin movements" onPress={() => (phone ? phone('progress') : router.navigate('/progress'))} />
+        {phone ? (
+          <Row icon="layout" title="Classic view" subtitle="The earlier layout, with tabs" onPress={() => router.push('/focus')} last={!__DEV__} />
+        ) : (
+          <Row icon="map" title="Back to town" subtitle="Leave the classic view" onPress={() => router.dismissTo('/')} last={!__DEV__} />
+        )}
         {__DEV__ && <Row icon="box" title="World lab" subtitle="Developer 3D performance test" onPress={() => router.push('/world-lab')} last />}
       </Card>
 

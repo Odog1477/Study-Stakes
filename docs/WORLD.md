@@ -1,166 +1,152 @@
-# Study Stake: world direction
+# Study Stake: world direction, second pass
 
-Status: proposal, 2026-12-02. Written against commit `d9eef59`. The square, the
-phone and the walk to and from home are built as a prototype; the library has no
-interior yet, and its door opens session setup. It replaces the
-navigation (1), visual system (2) and world (8) sections of `BLUEPRINT.md` if
-approved. Nothing here changes the economy or database. Section 9 lists what
-needs the owner's decision.
+Status: 2026-12-02, after the owner rejected the island prototype (`bc90a57`) as art
+direction. That commit is the checkpoint for it. Nothing here changes the economy or
+the database. It replaces sections 1, 2 and 8 of `BLUEPRINT.md` where they differ.
 
-## 1. The idea
+## 1. What the first prototype got wrong
 
-**Every lit window is someone studying.**
-
-Study Stake is a small island town at blue hour. When you focus, the lantern in
-your window is lit. The town has a lantern tree at its centre, and your streak
-hangs in it. Later, friends' houses glow while they study. Productivity is what
-turns the lights on.
-
-This gives us a look, a reason for the world to exist, and a social signal that
-needs no chat. It also keeps us clear of FocusTown, whose identity is brown
-leather panels, blue buttons, coffee beans and a large snowy map.
-
-## 2. Principles
-
-1. The world is the menu, and the phone is the shortcut. Every feature can be
-   reached by walking, and by at most two taps without walking.
-2. Focus is always one tap away, in every place.
-3. A building opens only when it does something. No decorative doors.
-4. The server decides time, outcomes and coins. The world presents them.
-5. One excellent place before the next one starts.
-6. Every cinematic can be skipped with a tap, and is off with Reduce Motion.
-
-## 3. Art direction
-
-**Shape.** Rounded, slightly oversized, hand-made. Bevels on everything. Big
-readable silhouettes first, small details near doors and lamps.
-
-**Light.** Cool ambient, warm sources. Windows, lanterns and doorways are the
-only saturated warm areas, so the eye goes to what can be used.
-
-**Colour.**
-
-| Role | Name | Value |
+| Problem | Cause | Fix |
 |---|---|---|
-| Night and panels | Dusk | `#1E2138` to `#3C4270` |
-| Action and currency | Lantern | `#FFC27A` |
-| World controls | Paper, with Ink text | `#FFF7EA`, `#2F2C4A` |
-| Secondary | Mist, Lavender | `#9DB8D9`, `#B9A9DC` |
-| World materials | oak, plaster, slate-lavender roofs, moss, rose | see the model scripts |
+| Toy-like | Every surface is one flat colour; shapes are spheres and soft boxes | Real materials: brick, setts, ashlar, slate, boards, stucco. Crisp joinery |
+| Sparse | Two buildings on a lawn | About 20 buildings, with streets formed by their fronts |
+| Not intentional | Objects placed around a circle | A plan: hub, shopping row, upper lane, hill, river |
+| Not atmospheric | Tabletop view with no horizon | Lower perspective camera, skyline, haze, pools of lamplight |
+| A feature in an app | Tabs outside, back button, full-width button | The app opens in the town; phone and one corner chip |
 
-**Type.** Fraunces and Inter stay for now. A rounder display face is worth a
-test once the town look is settled.
+Home: the room's lighting and detail are good and stay. Its flat backdrop, and the
+placeholder avatar, are the weakest parts.
 
-**Times of day.** Night and day exist. Morning and golden hour are tints of the
-baked day light (cheap). Rain is a particle layer plus a wet-ground tint (cheap).
-Seasons swap foliage colours and one ground mesh (moderate). Snow cover needs a
-separate bake (expensive).
+## 2. The place
 
-## 4. Camera
+**A terraced lantern town on a river bend.** People come here to study. Every lit
+window is someone working. The town climbs a hill, so from the square you see lane above
+lane of windows, and a chapel with a
+lantern tower, the Beacon, closing the view.
 
-Fixed isometric angle, following the avatar. The baked models drop every face
-that points away from the camera, which roughly halves triangle counts. A
-third-person camera like FocusTown's would need full models, real-time lighting
-and much more art. Recommendation: stay isometric, and use scripted moves
-(aerial arrival, push-in at doors) for the cinematic feel.
+Mood: a small main street an hour after sunset, on a mild evening. Busy in the middle,
+quiet at the edges. Not a holiday theme, not a fantasy village, not a farm.
 
-## 5. Architecture
+It differs from Animal Crossing (flat, round, open fields) and FocusTown (a large snowy
+map) by being dense, vertical, architectural and lamp-lit.
+
+## 3. Plan
+
+The camera looks from the south-east. North is up and to the right on screen, west is
+up and to the left. Each tier rises away from the camera, so streets are not hidden by
+the buildings in front of them.
 
 ```
-core/places.ts       place registry: size, obstacles, spots, doors, camera
-core/director.ts     pure state machine: loading, intro, exploring, leaving
-core/pathfinding.ts  shared by every place
-render/              one component per reusable thing (avatar, camera, look)
-scenes/              one scene per place (TownScene, HomeScene)
-src/app/world.tsx    the screen: one canvas with the current place, plus interface
-src/components/Phone the in-game phone
-tools/assets/bake.mjs  shared modelling and light baking
+                 hill: more houses, pines, the Beacon (view only)
+        +--------------------------------------------------+
+  +3.4  | quiet    |  LIBRARY HILL   library, two houses   |
+        | garden   +-----------------------[stairs]--------+
+        | LAMPLIGHT| cafe   TOWN HALL    | up |  bakery    |
+        | LANE     +------------------------------+--------+
+        | your     | furniture                    |        |
+        | house    |[stairs]   LANTERN SQUARE     | MARKET |  0
+        | town-    | tailor        tree        [steps] QUAY| -1.2
+        | houses   | bookbinder                   | stalls |
+        |          | courtyard                    |        |
+        +----------+--------[steps]---------------+        |
+                   |        WILLOW QUAY   benches, boats   | -1.2
+                   +------------------- river -------------+
 ```
 
-- Adding a place means a layout file, a model script and a registry entry.
-- A spot is a tappable thing: where to stand, which way to face, what it offers.
-  A door is a spot that also names a destination.
-- Only one place is mounted. The fade covers loading, so places never share
-  memory budget. Only one GL canvas may be mounted at a time.
-- Place state is in the app only. Nothing is stored on the server.
-
-## 6. First playable town
-
-| Place | Purpose | Connects to |
+| District | Character | Job |
 |---|---|---|
-| Square | Hub, with the lantern tree | streak and totals |
-| Notice board (square) | What you have done | Progress |
-| Library | Study | session setup |
-| Home | Yours | desk, dresser, bookcase |
+| Lantern Square | Hub. Setts in rings, old tree, strings of bulbs | Streak (tree), progress (town hall) |
+| Shopping row | Painted shopfronts, awnings, signs | Furniture: rooms. Tailor: outfits |
+| Cafe | Corner, tables outside | A second place to start a session |
+| Library Hill | Stone, formal, up the long stairs | Start a session |
+| Lamplight Lane | Townhouses, flower boxes, cats | Your home |
+| Quiet garden, courtyard | Hidden, one bench, one lamp | Rest |
+| Market Quay, Willow Quay | Stalls, boats, water | Seasonal events later |
 
-In this order: square and home, then the library interior with visible reading
-seats and a session that plays in the room, then a tailor and a furniture shop
-(the existing shop, split in two), then a cafe. Other players come last.
+A door opens only when it does something. Other buildings are neighbours: lit, but with
+no prompt. This relaxes the old rule, because a town needs more houses than features.
 
-## 7. The phone and existing features
+## 4. Art direction: stylised realism
 
-The phone is an overlay above the paused world. Its apps host the **existing
-screens**, so features are moved, not rewritten.
+- **Shape.** Believable proportions: two storeys, plinth, string course, eaves, chimney.
+  Slight charm in the pitch and the width, never balloon shapes.
+- **Material.** Every surface says what it is made of. Patterns are drawn by the shader
+  in metres, so they stay sharp and need no texture downloads.
+- **Foliage.** Leaves, not balls. Planted in beds, boxes and courtyards, not scattered.
+- **Light.** Cool twilight fill; warm windows and lamps lead the eye to what can be used.
+  Haze separates each tier.
+- **Colour.** Taken from the materials, and shared by the interface.
 
-| Feature | Today | In the world |
-|---|---|---|
-| Start a session | Focus tab | Focus button, desk, library, phone |
-| Session, check-ins, appeals | session screen | same screen first, in-scene later |
-| Progress and history | Progress tab | notice board, bookcase, phone |
-| Rooms and outfits | Room tab | dresser, phone |
-| Shop | pushed screen | shop buildings later, phone now |
-| Account, strikes, sign out | Profile tab | phone |
+| Name | Value | In the world | In the interface |
+|---|---|---|---|
+| Twilight | `#232A3B` | sky, slate | phone screens |
+| Warm cream | `#F6EAD3` | stucco, trim | text, floating controls |
+| Soft gold | `#EBB772` | windows, lamps | the one action colour |
+| Walnut | `#4A3328` | doors, shop timber | phone case, ink |
+| Terracotta | `#C97B5F` | brick, tiles | warnings |
+| Sage, dusty blue, lavender | `#A3B094` `#8FA6B8` `#A99DB8` | paint, planting | app icons |
 
-Migration, each step reversible: (1) the world beside the tabs, (2) the app opens
-in the world while the tabs stay as a "classic" option, (3) sessions play inside
-the scene, (4) the tabs go once every row above works in the world on a phone.
+## 5. Interface
+
+- **The app opens in the town.** No tab bar anywhere in the main flow.
+- **Phone** (bottom right): Focus, Map, Wardrobe, Shop, Progress, Account. Inventory,
+  Friends and Settings arrive with the features they need. No empty apps.
+- **Profile chip** (top right): coins and account, opens Account on the phone.
+- **Focus** is a compact gold button beside the phone, one tap from anywhere.
+- **Map**: every useful place. Going there moves you at once. Walking is a pleasure,
+  never a toll.
+- **The old tabs still exist** as "Classic view" in Account. They are the safety net
+  until every feature has been used in the world on a phone, then they go.
+
+## 6. Changed now, kept for now
+
+| Changed now | Temporary scaffolding |
+|---|---|
+| Town, plan, materials, camera, light, haze | The avatar (needs a real character artist) |
+| Palette, phone, controls | Phone apps are the old screens in a new case |
+| Opening screen and navigation | Classic tabs |
+| Map moves you directly | Library, cafe, shops have no interiors: they open the feature |
+| | Sessions still use the existing screen |
+
+## 7. Technical plan
+
+- `core/townLayout.ts`: districts, heights, obstacles, spots. `tools/assets/make-town-glb.mjs`
+  models it. `core/places.ts`, `director.ts` and `pathfinding.ts` carry over.
+- Heights are a pure function of position. Stairs are ramps to the code.
+- The town camera is a real perspective camera that moves but never turns, so hidden
+  faces can still be dropped from the model, with a margin.
+- Baked lighting stays. `render/townLook.ts` adds materials, haze and water.
+- Meshes are split by district, each under 65k vertices, so off-screen ones are skipped.
+- Anything standing in front of the player thins out, so upper streets stay usable.
+- Budget: 60 draw calls, 200k triangles in memory. Built: 185k triangles, 6.9 MB. Desktop browser:
+  21 draw calls, 194k triangles, 31 fps idle (capped), 60 fps walking. This is above the old 110k budget and **must be
+  confirmed on the owner's iPhone.**
+- No new dependencies. Works in Expo Go by design. A development build is needed only for
+  native renderers, remote push, Live Activities and app blocking.
 
 ## 8. Characters and art production
 
-The current avatar is built from spheres. It cannot become a character people
-love, and should not be refined much further.
+Scripts can carry buildings, streets and light. They cannot make a character people
+love. Test skinned meshes on `expo-gl` with a free rigged model first, then commission:
+one skeleton (about 40 bones), separate body, hair and garments, a face atlas, 12k
+triangles dressed, and clips for idle, walk, sit, study, wave, celebrate, sleep. Hero
+buildings and props are the next best use of an artist or Blender.
 
-| Work | Scripts (now) | Blender, CC0 packs | Commissioned artist |
-|---|---|---|---|
-| Buildings, paths, furniture | Good, proven by Home | Better detail | Best for hero buildings |
-| Plants, terrain | Acceptable | Good | Good |
-| Character, face, hair, hands | No | Fair, generic look | **Needed** |
-| Animation | Simple walk and sit | Good clip libraries | Best |
-| Lighting | Good, baked by our tool | Equal | Equal |
+## 9. Next
 
-**Character system to commission against:** one skeleton of about 40 bones; body,
-hair and each garment as separate skinned meshes on it; body regions hidden under
-clothes; eyes, brows and mouth as a small face atlas; up to three recolourable
-zones per item; at most 12k triangles dressed. Clips: idle (3), walk, sit, study,
-stand, wave, celebrate, sleep. Start with concept sheets, then one base body, two
-hairstyles and one outfit, tested on the phone before ordering more.
-
-**Test first:** skinned meshes on `expo-gl`. three.js stores bones in a float
-texture, and I have not confirmed that works on iPhone. A free rigged model is
-enough to find out. Do this before paying anyone.
-
-## 9. Platform limits
-
-**Works in Expo Go:** three.js on `expo-gl`, haptics, audio, gestures, Supabase
-Realtime presence.
-
-**Needs a development build:** a native renderer (`react-native-filament` or
-WebGPU), remote push notifications, Live Activities, and Screen Time app blocking
-(which also needs Apple's approval).
-
-Budgets per place, on the owner's iPhone: 60 draw calls, 110k triangles, every
-mesh under 65k vertices, 30 fps idle, 60 fps while moving, no rendering behind a
-session or in the background. Measured values belong in `CLAUDE.md`.
+1. Phone test of this town. 2. Library interior, with sessions played inside it.
+3. Character test. 4. Shop and cafe interiors. 5. Golden hour, rain, seasons, sound.
+6. Friends and presence (database work, designed separately).
 
 ## 10. Decisions for the owner
 
-| # | Decision | Recommendation |
+| # | Decision | Status |
 |---|---|---|
-| W1 | "Every lit window is someone studying" as the identity | Yes |
-| W2 | Blue-hour palette across the app | Yes; it is one file |
-| W3 | Fixed isometric camera, not third person | Yes |
-| W4 | App opens in the world (migration step 2) | After a phone test |
-| W5 | Allow Blender and CC0 packs to be downloaded | Yes, each one listed |
-| W6 | Budget for a character artist | Yes, after the skinning test |
-| W7 | Remain on Expo Go for now | Yes, until a feature needs more |
-| W8 | Friends, presence and visits (database work) | Later, designed separately |
+| W1 | "Every lit window is someone studying" | Open |
+| W2 | Palette in section 4 | Open; replaces the blue-hour pastels |
+| W3 | Fixed-direction perspective camera, not free third person | Open |
+| W4 | App opens in the world, no tabs | Asked for by the owner 2026-12-02 |
+| W5 | Allow Blender and CC0 packs | Open |
+| W6 | Budget for a character artist, after the skinning test | Open |
+| W7 | Remain on Expo Go for now | Open |
+| W8 | Friends, presence and visits | Later |
