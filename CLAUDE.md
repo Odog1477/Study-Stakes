@@ -29,7 +29,8 @@ phones, maintainable code, and preserving what already works.
 - Preserve existing functionality, user data and working systems.
 - Do not add a dependency just to use a tool. Check it against the installed
   Expo SDK first.
-- The redesign has not been started or approved. Plan it with the owner first.
+- The owner asked for a visual prototype of the home environment first
+  (2026-12-02). The wider redesign is not approved. Plan it with the owner.
 
 ## Engineering rules
 
@@ -54,10 +55,12 @@ TypeScript strict, Supabase JS 2. No `ios/` or `android/` (generated), no
 
 - `src/lib/auth.tsx`, `account.tsx`: session, then wallet, cosmetics, config
   and active session. Wallet and session updates arrive over Realtime.
-- `src/app/(tabs)/`: Focus, Room, Progress, Profile. Pushed screens: `setup`,
+- `src/app/(tabs)/`: Home, Focus, Room, Progress, Profile. The app opens on Focus. Pushed screens: `setup`,
   `session/[id]`, `shop`. Dev builds also have `world-lab`.
-- `src/components/RoomScene.tsx`: the 2D SVG room used by the real app.
-- `src/world/`: the 3D proof of concept, reachable only from World lab.
+- `src/components/RoomScene.tsx`: the 2D SVG room used by the other tabs, and
+  the fallback if Home cannot start 3D.
+- `src/world/`: the 3D code. Home uses `HomeScene`; World lab keeps the Phase 0
+  proof of concept.
 - `supabase/migrations/`: schema, row-level security, all game rules.
   `pg_cron` runs `sweep_sessions` every minute.
 
@@ -66,6 +69,27 @@ every 3 s with a 20 s window. Ending early forfeits the stake. Leaving the app
 or missing a check-in refunds it and adds a strike; three strikes pause staked
 sessions. Practice has no stake, winnings or strikes. The house cut (5%) comes
 from forfeits only. Tunables are in the single-row `app_config` table.
+
+## Home prototype
+
+- `tools/assets/make-home-glb.mjs` models the room, ray-traces day, moon and lamp
+  light per vertex, and writes `home_room.glb`. Run it with `node` after any
+  change to the room (about 2 minutes; `RAYS=48` for a quick preview).
+- `src/world/core/homeLayout.ts` is shared by that script and the app: furniture
+  footprints, tap targets, lamps. After moving anything, rebake and run
+  `node --test tools/tests/pathfinding.test.mjs`.
+- The bake drops faces that point away from the camera, so the camera must not
+  rotate. `roomLook.ts` blends the baked light; real lights affect only the avatar.
+- The avatar (`avatarModel.ts`) is a placeholder built in code.
+- It presents state only: no new tables, RPCs, coins or dependencies.
+- Long-press the greeting in a dev build for a performance readout. Measured in a
+  desktop browser: 15 draw calls. Not yet measured on a phone. The room is about
+  93k triangles, over the 80k blueprint budget.
+
+Assumptions, not approved decisions: Home is the first of five tabs; the room is
+5 x 5 m with all furniture fixed; the equipped room sets only the wall colour; the
+equipped outfit sets avatar colours and hat; night runs 17:00 to 07:00 local time;
+idle motion is capped near 30 fps; all models are made in code.
 
 ## 3D implementation (Phase 0)
 
@@ -94,6 +118,7 @@ battery, and Android have no recorded measurement.
    Permissions locked down, local/hosted switching and smoke test added.
 3. 2026-12-01: Evergreen Library redesign with four tabs.
 4. 2026-12-01: blueprint and Phase 0 World lab, then the `three` crash fix.
+5. 2026-12-02: Home tab with a light-baked 3D room and walking avatar.
 
 ## Decisions
 
@@ -136,6 +161,7 @@ email address, so do not commit it without asking.
 npx tsc --noEmit
 npx expo lint
 npx expo-doctor
+node --test tools/tests/pathfinding.test.mjs
 npm run test:permissions   # local Supabase
 npm run test:db            # needs a Postgres
 npm run test:e2e           # creates an account; refuses hosted by default

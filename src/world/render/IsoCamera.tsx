@@ -34,9 +34,12 @@ interface Props {
   fitWidth: number;
   /** Height of the room's centre of interest. */
   targetY?: number;
+  /** Screen space covered by interface above and below; the room is centred between them. */
+  insetTop?: number;
+  insetBottom?: number;
 }
 
-export function IsoCamera({ rig, fitWidth, targetY = 0.9 }: Props) {
+export function IsoCamera({ rig, fitWidth, targetY = 0.9, insetTop = 0, insetBottom = 0 }: Props) {
   const size = useThree((s) => s.size);
 
   useEffect(() => {
@@ -47,7 +50,7 @@ export function IsoCamera({ rig, fitWidth, targetY = 0.9 }: Props) {
     // R3F convention: mutate the camera through the frame state, not a hook value.
     const camera = state.camera as OrthographicCamera;
     // Fit the room's width; on tall phones width is the constraint.
-    const base = Math.min(size.width / fitWidth, size.height / (fitWidth * 0.95));
+    const base = Math.min(size.width / fitWidth, (size.height - insetTop - insetBottom) / (fitWidth * 0.95));
     const wantZoom = base * rig.zoom;
     const k = 1 - Math.exp(-dt * 12);
     const tx = rig.panX;
@@ -58,8 +61,10 @@ export function IsoCamera({ rig, fitWidth, targetY = 0.9 }: Props) {
     const nz = cz + (tz - cz) * k;
     const nZoom = camera.zoom + (wantZoom - camera.zoom) * k;
 
-    camera.position.set(nx + ISO, targetY + ISO, nz + ISO);
-    camera.lookAt(nx, targetY, nz);
+    // Vertical world units appear shortened by cos(35.26°) on screen.
+    const ty = targetY - (insetBottom - insetTop) / 2 / (base * 0.8165);
+    camera.position.set(nx + ISO, ty + ISO, nz + ISO);
+    camera.lookAt(nx, ty, nz);
     camera.zoom = nZoom;
     camera.updateProjectionMatrix();
 
