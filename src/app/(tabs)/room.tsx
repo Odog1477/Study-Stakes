@@ -7,6 +7,7 @@ import { Button, Card, FadeIn, Icon, Screen, SectionHeader, T, type IconName } f
 import { ownedKey, useAccount } from '@/lib/account';
 import { outfitColor } from '@/lib/cosmetics';
 import { errorMessage } from '@/lib/errors';
+import { usePhone } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 import type { ItemType } from '@/lib/types';
 import { color, radius, space } from '@/theme/tokens';
@@ -18,6 +19,8 @@ const LATER: { icon: IconName; title: string; body: string }[] = [
 ];
 
 export default function Room() {
+  const phone = usePhone();
+  const shop = () => (phone ? phone('shop') : router.push('/shop'));
   const { catalog, owned, equipped, refresh } = useAccount();
   const [busy, setBusy] = useState<string | null>(null);
   const rooms = catalog.filter((c) => c.item_type === 'room');
@@ -44,7 +47,7 @@ export default function Room() {
         </View>
       </FadeIn>
 
-      <SectionHeader title="Room" action="Shop" onAction={() => router.push('/shop')} />
+      <SectionHeader title="Room" action="Shop" onAction={() => shop()} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.md }}>
         {rooms.map((r) => {
           const has = owned.has(ownedKey('room', r.item_id));
@@ -55,7 +58,7 @@ export default function Room() {
               accessibilityRole="button"
               accessibilityState={{ selected: on, disabled: !has }}
               accessibilityLabel={`${r.name}${has ? '' : ', not owned'}`}
-              onPress={() => (has ? !on && equip('room', r.item_id) : router.push('/shop'))}
+              onPress={() => (has ? !on && equip('room', r.item_id) : shop())}
               style={{
                 width: 150,
                 borderRadius: radius.lg,
@@ -89,7 +92,7 @@ export default function Room() {
               key={o.item_id}
               accessibilityRole="button"
               accessibilityState={{ selected: on, disabled: !has }}
-              onPress={() => (has ? !on && equip('outfit', o.item_id) : router.push('/shop'))}
+              onPress={() => (has ? !on && equip('outfit', o.item_id) : shop())}
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
@@ -123,7 +126,7 @@ export default function Room() {
         </Card>
       ))}
 
-      <Button title="Visit the shop" variant="secondary" icon="shopping-bag" onPress={() => router.push('/shop')} />
+      <Button title="Visit the shop" variant="secondary" icon="shopping-bag" onPress={() => shop()} />
     </Screen>
   );
 }

@@ -5,7 +5,7 @@ import type { DirectionalLight, HemisphereLight, PointLight } from 'three';
 
 import { LAMPS, type SpotId } from '../core/homeLayout';
 import { invalidate, useFrame } from '../render/fiber';
-import { HomeAvatar, type Goal } from '../render/HomeAvatar';
+import { WorldAvatar, type Goal } from '../render/WorldAvatar';
 import { HomeRoom } from '../render/HomeRoom';
 import { IsoCamera, type CameraRig } from '../render/IsoCamera';
 import { PerfProbe, type PerfSample } from '../render/PerfProbe';
@@ -25,11 +25,12 @@ interface Props {
   onSample?: (s: PerfSample) => void;
   insetTop: number;
   insetBottom: number;
+  phone?: boolean;
 }
 
 const FIT_WIDTH = 7.55;
 
-function Ready({ onReady }: { onReady: () => void }) {
+export function Ready({ onReady }: { onReady: () => void }) {
   useEffect(() => {
     onReady();
     invalidate();
@@ -70,14 +71,14 @@ function Atmosphere({ look, ambient }: { look: RoomLook; ambient: boolean }) {
   );
 }
 
-export function HomeScene({ rig, look, goal, outfitId, ambient, onFloor, onSpot, onArrive, onReady, onSample, insetTop, insetBottom }: Props) {
+export function HomeScene({ rig, look, goal, outfitId, ambient, onFloor, onSpot, onArrive, onReady, onSample, insetTop, insetBottom, phone }: Props) {
   return (
     <>
       <IsoCamera rig={rig} fitWidth={FIT_WIDTH} targetY={0.72} insetTop={insetTop} insetBottom={insetBottom} />
       <Atmosphere look={look} ambient={ambient} />
       <Suspense fallback={null}>
         <HomeRoom look={look} ambient={ambient} onFloor={onFloor} onSpot={onSpot} />
-        <HomeAvatar goal={goal} outfitId={outfitId} ambient={ambient} onArrive={onArrive} />
+        <WorldAvatar goal={goal} outfitId={outfitId} ambient={ambient} phone={phone} onArrive={(s) => onArrive(s as SpotId | null)} />
         <Ready onReady={onReady} />
       </Suspense>
       {onSample && <PerfProbe onSample={onSample} />}

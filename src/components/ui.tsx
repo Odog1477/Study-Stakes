@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
+import { usePhone } from '@/lib/phone';
 import { color, motion, radius, space, type } from '@/theme/tokens';
 
 export type IconName = ComponentProps<typeof Feather>['name'];
@@ -85,16 +86,17 @@ export function Screen({
 
 /** Title row for pushed (non-tab) screens, with a back control. */
 export function ScreenHeader({ title, subtitle, onBack }: { title: string; subtitle?: string; onBack?: () => void }) {
+  const inPhone = !!usePhone(); // the phone has its own way back
   return (
     <View style={{ gap: space.md, marginBottom: space.sm }}>
-      <Pressable
+      {!inPhone && <Pressable
         accessibilityRole="button"
         accessibilityLabel="Back"
         hitSlop={12}
         onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
         style={s.back}>
         <Icon name="chevron-left" size={22} tint={color.text} />
-      </Pressable>
+      </Pressable>}
       <T variant="title">{title}</T>
       {subtitle ? <T variant="caption">{subtitle}</T> : null}
     </View>

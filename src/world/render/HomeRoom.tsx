@@ -5,11 +5,12 @@ import { BufferGeometry, Float32BufferAttribute, type Mesh, Vector3 } from 'thre
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import { ASSETS } from '../assets/manifest';
-import { HOME, LAMPS, SPOTS, WINDOW, type SpotId } from '../core/homeLayout';
+import { HOME, LAMPS, SPOTS, WINDOW, type Lamp, type SpotId } from '../core/homeLayout';
 import { useFrame, useLoader, type ThreeEvent } from './fiber';
 import { SCREEN_RIGHT, SCREEN_UP, type RoomLook } from './roomLook';
 
-function haloGeometry() {
+/** Soft glow quads for a place's lamps. */
+export function haloGeometry(lamps: Lamp[], fairyLights = false) {
   const pos: number[] = [];
   const uv: number[] = [];
   const col: number[] = [];
@@ -24,9 +25,9 @@ function haloGeometry() {
     }
     idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
   };
-  for (const l of LAMPS) quad(l.p, l.halo, l.color);
+  for (const l of lamps) quad(l.p, l.halo, l.color);
   // Fairy lights follow the same curve as the model.
-  for (let i = 1; i <= 48; i += 3) {
+  for (let i = 1; fairyLights && i <= 48; i += 3) {
     const t = i / 48;
     quad([-2.45, 2.525 - 0.2 * Math.abs(Math.sin(t * Math.PI * 4)), -0.35 + t * 2.75], 0.17, [1, 0.62, 0.26]);
   }
@@ -61,7 +62,7 @@ export function HomeRoom({ look, ambient, onFloor, onSpot }: Props) {
   const gltf = useLoader(GLTFLoader, ASSETS.home_room.source as unknown as string);
   const geo = useMemo(() => {
     const get = (name: string) => (gltf.scene.getObjectByName(name) as Mesh).geometry;
-    return { room: get('room'), walls: get('walls'), cat: get('cat'), halo: haloGeometry(), motes: moteGeometry() };
+    return { room: get('room'), walls: get('walls'), cat: get('cat'), halo: haloGeometry(LAMPS, true), motes: moteGeometry() };
   }, [gltf]);
   const cat = useRef<Mesh>(null);
   const t = useRef(0);

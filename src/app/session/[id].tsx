@@ -337,7 +337,7 @@ function Result({ session, pool }: { session: StudySession; pool: PoolSummary | 
         </FadeIn>
       )}
 
-      <Button title="Back to Focus" onPress={() => router.replace('/')} style={{ marginTop: space.md }} />
+      <Button title="Done" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} style={{ marginTop: space.md }} />
     </Screen>
   );
 }

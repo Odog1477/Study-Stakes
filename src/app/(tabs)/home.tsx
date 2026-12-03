@@ -1,6 +1,6 @@
 // Home: the 3D room, with the real wallet, streak and session state around it.
 // The room only presents; every action opens an existing screen.
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, usePathname } from 'expo-router';
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, AppState, Pressable, View, type GestureResponderEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +14,7 @@ import { color, radius, space } from '@/theme/tokens';
 import type { SpotId } from '@/world/core/homeLayout';
 import { QUALITY } from '@/world/core/quality';
 import { invalidate } from '@/world/render/fiber';
-import type { Goal } from '@/world/render/HomeAvatar';
+import type { Goal } from '@/world/render/WorldAvatar';
 import { CameraRig } from '@/world/render/IsoCamera';
 import type { PerfSample } from '@/world/render/PerfProbe';
 import { RoomLook } from '@/world/render/roomLook';
@@ -77,6 +77,8 @@ function greeting() {
 export default function Home() {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
+  // The town has its own canvas, and only one should be in memory.
+  const inTown = usePathname() === '/world';
   const { wallet, equipped, activeSession, catalog } = useAccount();
   const sessions = useSessions();
   const stats = sessions ? computeStats(sessions) : null;
@@ -179,7 +181,7 @@ export default function Home() {
           onTouchEnd={() => {
             pinch.current = null;
           }}>
-          <WorldCanvas renderScale={QUALITY.medium.renderScale} shadows={false} frameloop={running ? 'demand' : 'never'}>
+          {!inTown && <WorldCanvas renderScale={QUALITY.medium.renderScale} shadows={false} frameloop={running ? 'demand' : 'never'}>
             <HomeScene
               rig={rig}
               look={look}
@@ -194,7 +196,7 @@ export default function Home() {
               insetBottom={170}
               onSample={showPerf ? setPerf : undefined}
             />
-          </WorldCanvas>
+          </WorldCanvas>}
         </View>
         {!ready && (
           <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
@@ -224,7 +226,8 @@ export default function Home() {
       </View>
 
       <View pointerEvents="box-none" style={{ position: 'absolute', left: space.lg, right: space.lg, bottom: space.lg, gap: space.md }}>
-        <View pointerEvents="box-none" style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm }}>
+        <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <Button title="Go outside" icon="map" size="sm" variant="secondary" onPress={() => router.push('/world')} style={{ minHeight: 46, marginRight: 'auto', borderRadius: radius.pill }} />
           <RoundToggle icon="lamp" label="Lamps" on={lamps} onPress={() => setLamps((v) => !v)} />
           <RoundToggle icon="moon" label="Night" on={night} onPress={() => setNight((v) => !v)} />
         </View>

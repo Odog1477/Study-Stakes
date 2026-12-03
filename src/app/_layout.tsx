@@ -17,6 +17,7 @@ function RootNavigator() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: 'fade' }}>
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="world" options={{ gestureEnabled: false }} />
         <Stack.Screen name="setup" options={{ animation: 'slide_from_bottom' }} />
         {/* No swipe-back during a session: leaving must be a deliberate choice. */}
         <Stack.Screen name="session/[id]" options={{ gestureEnabled: false }} />

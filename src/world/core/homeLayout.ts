@@ -31,8 +31,8 @@ export const OBSTACLES: Rect[] = [
 
 export type SpotId = 'desk' | 'shelf' | 'dresser' | 'bed' | 'cat';
 
-export interface Spot {
-  id: SpotId;
+export interface Spot<Id extends string = SpotId> {
+  id: Id;
   /** Where the avatar stops. */
   stand: [number, number];
   /** Direction it then faces, as a point on the floor. */
@@ -51,8 +51,16 @@ export const SPOTS: Spot[] = [
   { id: 'cat', stand: [0.75, 0.95], face: [1.3, 0.5], hit: { center: [1.3, 0.15, 0.52], size: [0.6, 0.35, 0.55] } },
 ];
 
+export interface Lamp {
+  p: [number, number, number];
+  color: [number, number, number];
+  power: number;
+  radius: number;
+  halo: number;
+}
+
 /** Places that glow at night. Used for baking and for the soft halos. */
-export const LAMPS: { p: [number, number, number]; color: [number, number, number]; power: number; radius: number; halo: number }[] = [
+export const LAMPS: Lamp[] = [
   { p: [-2.2, 0.95, 0.42], color: [1, 0.62, 0.28], power: 0.6, radius: 0.12, halo: 1.0 }, // bedside globe
   { p: [2.22, 1.5, 0.42], color: [1, 0.64, 0.3], power: 1.25, radius: 0.14, halo: 1.3 }, // floor lamp
   { p: [1.25, 1.02, -1.1], color: [1, 0.68, 0.34], power: 0.4, radius: 0.08, halo: 0.65 }, // desk lamp

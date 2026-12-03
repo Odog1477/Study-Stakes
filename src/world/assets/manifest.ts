@@ -35,6 +35,14 @@ export const ASSETS = {
     tris: 93000,
     origin: 'Modelled and light-baked by tools/assets/make-home-glb.mjs',
   },
+  town_square: {
+    id: 'town_square',
+    category: 'structure',
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- Metro asset import
+    source: require('../../../assets/world/models/town_square.glb'),
+    tris: 82000,
+    origin: 'Modelled and light-baked by tools/assets/make-town-glb.mjs',
+  },
 } satisfies Record<string, AssetEntry>;
 
 export type AssetId = keyof typeof ASSETS;

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { type Group, type Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 
-import { HOME, OBSTACLES, SPOTS, type SpotId } from '../core/homeLayout';
+import { PLACES, type Arrival, type Place } from '../core/places';
 import { findPath, type Point } from '../core/pathfinding';
 import { makeAvatar } from './avatarModel';
 import { invalidate, useFrame } from './fiber';
@@ -13,25 +13,24 @@ export interface Goal {
   /** Changes with every request, so tapping the same place twice works. */
   seq: number;
   to?: Point;
-  spot?: SpotId;
+  spot?: string;
 }
 
-const START: Point = [0.2, 1.1];
-const START_YAW = 0.75;
 const SPEED = 1.15;
 const ease = (from: number, to: number, dt: number, k = 9) => from + (to - from) * (1 - Math.exp(-dt * k));
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const spotById = (id: SpotId | null | undefined) => SPOTS.find((s) => s.id === id);
+const spotById = (place: Place, id: string | null | undefined) => place.spots.find((s) => s.id === id);
 
-const newState = () => ({
+const newState = (start: Arrival) => ({
   seq: 0,
   path: [] as Point[],
-  spot: null as SpotId | null,
+  spot: null as string | null,
   sitting: false,
   arrived: true,
-  x: START[0],
-  z: START[1],
-  yaw: START_YAW,
+  x: start.at[0],
+  z: start.at[1],
+  yaw: start.yaw,
+  phone: 0,
   sit: 0,
   walk: 0,
   stride: 0,
@@ -42,14 +41,23 @@ interface Props {
   goal: Goal;
   outfitId?: string;
   ambient: boolean;
-  onArrive: (spot: SpotId | null) => void;
+  onArrive: (spot: string | null) => void;
+  place?: Place;
+  start?: Arrival;
+  /** Walking speed in metres per second. */
+  speed?: number;
+  /** Holds up the in-game phone. */
+  phone?: boolean;
+  /** Called every frame the avatar is drawn, so a camera can follow. */
+  onMove?: (x: number, z: number) => void;
 }
 
-export function HomeAvatar({ goal, outfitId = 'hoodie', ambient, onArrive }: Props) {
+export function WorldAvatar({ goal, outfitId = 'hoodie', ambient, onArrive, place = PLACES.home, start = place.start, speed = SPEED, phone = false, onMove }: Props) {
   const body = useMemo(() => makeAvatar(outfitId), [outfitId]);
   const mats = useMemo(
     () => ({
       figure: new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 }),
+      handset: new MeshBasicMaterial({ color: '#C9BDF2' }),
       shadow: new MeshBasicMaterial({ color: '#1B0F08', transparent: true, opacity: 0.3, depthWrite: false }),
     }),
     [],
@@ -65,11 +73,12 @@ export function HomeAvatar({ goal, outfitId = 'hoodie', ambient, onArrive }: Pro
   const legL = useRef<Mesh>(null);
   const legR = useRef<Mesh>(null);
   const shadow = useRef<Mesh>(null);
-  const state = useRef(newState());
+  const handset = useRef<Mesh>(null);
+  const state = useRef(newState(start));
 
   useEffect(() => {
     invalidate();
-  }, [goal, outfitId]);
+  }, [goal, outfitId, phone]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.1);
@@ -79,13 +88,13 @@ export function HomeAvatar({ goal, outfitId = 'hoodie', ambient, onArrive }: Pro
 
     if (goal.seq !== s.seq) {
       s.seq = goal.seq;
-      const to = spotById(goal.spot)?.stand ?? goal.to;
-      if (s.sitting && goal.spot === 'desk') {
-        onArrive('desk');
+      const to = spotById(place, goal.spot)?.stand ?? goal.to;
+      if (s.sitting && goal.spot === s.spot) {
+        onArrive(s.spot);
       } else if (to) {
         // Leave the chair from its open side before walking anywhere.
-        const from: Point = s.sitting ? SPOTS[0].stand : [s.x, s.z];
-        s.path = [...(s.sitting ? [from] : []), ...findPath(OBSTACLES, HOME.size, from, to)];
+        const from: Point = (s.sitting && spotById(place, s.spot)?.stand) || [s.x, s.z];
+        s.path = [...(s.sitting ? [from] : []), ...findPath(place.obstacles, place.size, from, to, place)];
         s.spot = goal.spot ?? null;
         s.sitting = false;
         s.arrived = false;
@@ -99,17 +108,17 @@ export function HomeAvatar({ goal, outfitId = 'hoodie', ambient, onArrive }: Pro
       const dx = px - s.x;
       const dz = pz - s.z;
       const d = Math.hypot(dx, dz);
-      if (d <= SPEED * dt) {
+      if (d <= speed * dt) {
         s.x = px;
         s.z = pz;
         s.path.shift();
       } else {
-        s.x += (dx / d) * SPEED * dt;
-        s.z += (dz / d) * SPEED * dt;
+        s.x += (dx / d) * speed * dt;
+        s.z += (dz / d) * speed * dt;
         s.yaw += wrap(Math.atan2(dx, dz) - s.yaw) * (1 - Math.exp(-dt * 11));
       }
     } else {
-      const at = spotById(s.spot);
+      const at = spotById(place, s.spot);
       if (!s.arrived) {
         s.arrived = true;
         s.sitting = !!at?.seat;
@@ -130,8 +139,12 @@ export function HomeAvatar({ goal, outfitId = 'hoodie', ambient, onArrive }: Pro
     const sitTo = s.sitting ? 1 : 0;
     s.walk = ease(s.walk, s.path.length ? 1 : 0, dt, 10);
     s.sit = ease(s.sit, sitTo, dt, 6);
-    if (s.path.length) s.stride += dt * 10.5;
+    if (s.path.length) s.stride += dt * 9.1 * Math.sqrt(speed / SPEED) * 1.15;
     if (ambient) s.t += dt;
+
+    const hold = phone && !s.path.length ? 1 : 0;
+    s.phone = ease(s.phone, hold, dt, 8);
+    onMove?.(s.x, s.z);
 
     const swing = Math.sin(s.stride) * 0.75 * s.walk;
     const write = Math.sin(s.t * 5) * 0.05 * s.sit;
@@ -143,12 +156,13 @@ export function HomeAvatar({ goal, outfitId = 'hoodie', ambient, onArrive }: Pro
     legL.current.rotation.x = swing - s.sit * 1.45;
     legR.current.rotation.x = -swing - s.sit * 1.45;
     armL.current.rotation.set(-swing * 0.8 - s.sit * 1.1, 0, 0.2 - s.sit * 0.35);
-    armR.current.rotation.set(swing * 0.8 - s.sit * 1.15 + write, 0, -0.2 + s.sit * 0.35 + write);
-    head.current.rotation.set(s.sit * 0.2 + Math.sin(s.t * 0.7) * 0.02, glance * 0.3 * (1 - s.walk) * (1 - s.sit * 0.7), Math.sin(s.t * 0.5) * 0.03);
+    armR.current.rotation.set(swing * 0.8 - s.sit * 1.15 * (1 - s.phone) + write - s.phone * 1.75, 0, -0.2 + s.sit * 0.35 + write + s.phone * 0.45);
+    if (handset.current) handset.current.scale.setScalar(Math.max(0.001, s.phone));
+    head.current.rotation.set(s.sit * 0.2 + s.phone * 0.22 + Math.sin(s.t * 0.7) * 0.02, glance * 0.3 * (1 - s.walk) * (1 - s.sit * 0.7), Math.sin(s.t * 0.5) * 0.03);
     eyes.current.scale.y = s.t % 4.1 > 3.97 ? 0.12 : 1;
     shadow.current.position.set(s.x, 0.034, s.z);
 
-    if (moving || s.walk > 0.01 || Math.abs(s.sit - sitTo) > 0.005) invalidate();
+    if (moving || s.walk > 0.01 || Math.abs(s.phone - hold) > 0.005 || Math.abs(s.sit - sitTo) > 0.005) invalidate();
   });
 
   return (
@@ -162,7 +176,11 @@ export function HomeAvatar({ goal, outfitId = 'hoodie', ambient, onArrive }: Pro
         <group ref={torso}>
           <mesh geometry={body.torso} material={mats.figure} />
           <mesh ref={armL} geometry={body.armL} material={mats.figure} position={[0.165, 0.64, 0]} />
-          <mesh ref={armR} geometry={body.armR} material={mats.figure} position={[-0.165, 0.64, 0]} />
+          <mesh ref={armR} geometry={body.armR} material={mats.figure} position={[-0.165, 0.64, 0]}>
+            <mesh ref={handset} material={mats.handset} position={[-0.01, -0.31, 0.035]} scale={0.001}>
+              <boxGeometry args={[0.085, 0.15, 0.018]} />
+            </mesh>
+          </mesh>
           <group ref={head} position={[0, 0.955, 0]}>
             <mesh geometry={body.head} material={mats.figure} />
             <mesh ref={eyes} geometry={body.eyes} material={mats.figure} position={[0, -0.022, 0.232]} />

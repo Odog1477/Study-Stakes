@@ -7,6 +7,7 @@ import { Badge, Button, Card, Coin, FadeIn, Row, Screen, SectionHeader, T } from
 import { useAccount } from '@/lib/account';
 import { useAuth } from '@/lib/auth';
 import { errorMessage } from '@/lib/errors';
+import { usePhone } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 import type { Appeal, StudySession } from '@/lib/types';
 import { color, font, radius, space } from '@/theme/tokens';
@@ -14,6 +15,7 @@ import { color, font, radius, space } from '@/theme/tokens';
 const FLAG: Record<string, string> = { left_app: 'Left the app', missed_checkin: 'Missed a check-in', no_completion: 'Not claimed in time' };
 
 export default function Profile() {
+  const phone = usePhone();
   const { session } = useAuth();
   const { wallet, config } = useAccount();
   const [flagged, setFlagged] = useState<StudySession[]>([]);
@@ -97,8 +99,8 @@ export default function Profile() {
       </Card>
 
       <Card style={{ paddingVertical: space.xs }}>
-        <Row icon="shopping-bag" title="Shop" subtitle="Rooms and outfits" onPress={() => router.push('/shop')} />
-        <Row icon="bar-chart-2" title="Session history" subtitle="Sessions and coin movements" onPress={() => router.navigate('/progress')} last={!__DEV__} />
+        <Row icon="shopping-bag" title="Shop" subtitle="Rooms and outfits" onPress={() => (phone ? phone('shop') : router.push('/shop'))} />
+        <Row icon="bar-chart-2" title="Session history" subtitle="Sessions and coin movements" onPress={() => (phone ? phone('progress') : router.navigate('/progress'))} last={!__DEV__} />
         {__DEV__ && <Row icon="box" title="World lab" subtitle="Developer 3D performance test" onPress={() => router.push('/world-lab')} last />}
       </Card>
 

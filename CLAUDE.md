@@ -9,7 +9,8 @@ phase finishes, update it in the same change.
 Last audited: 2026-12-02, at commit `c143bee`.
 
 Where facts live: current behaviour is the code and `supabase/migrations/`.
-The proposed direction is `docs/BLUEPRINT.md`. The original prototype is
+The proposed direction is `docs/WORLD.md` (world, navigation,
+art) and `docs/BLUEPRINT.md` (everything else). The original prototype is
 `docs/prototype/`. If they disagree, the code describes today.
 
 ## Product and vision
@@ -30,7 +31,8 @@ phones, maintainable code, and preserving what already works.
 - Do not add a dependency just to use a tool. Check it against the installed
   Expo SDK first.
 - The owner asked for a visual prototype of the home environment first
-  (2026-12-02). The wider redesign is not approved. Plan it with the owner.
+  (2026-12-02), then for a world-first direction with a first playable town,
+  built in reversible steps. Decisions W1-W8 in `docs/WORLD.md` are still open.
 
 ## Engineering rules
 
@@ -56,9 +58,13 @@ TypeScript strict, Supabase JS 2. No `ios/` or `android/` (generated), no
 - `src/lib/auth.tsx`, `account.tsx`: session, then wallet, cosmetics, config
   and active session. Wallet and session updates arrive over Realtime.
 - `src/app/(tabs)/`: Home, Focus, Room, Progress, Profile. The app opens on Focus. Pushed screens: `setup`,
-  `session/[id]`, `shop`. Dev builds also have `world-lab`.
+  `session/[id]`, `shop`, `world`. Dev builds also have `world-lab`.
 - `src/components/RoomScene.tsx`: the 2D SVG room used by the other tabs, and
   the fallback if Home cannot start 3D.
+- `src/app/world.tsx`: the town. Opened with "Go outside" on the Home tab.
+- `src/components/Phone.tsx`: the in-game phone. It hosts the existing tab screens
+  unchanged. `usePhone()` tells a screen it is inside the phone, so its links open
+  phone apps instead of leaving the world.
 - `src/world/`: the 3D code. Home uses `HomeScene`; World lab keeps the Phase 0
   proof of concept.
 - `supabase/migrations/`: schema, row-level security, all game rules.
@@ -72,6 +78,7 @@ from forfeits only. Tunables are in the single-row `app_config` table.
 
 ## Home prototype
 
+- `tools/assets/bake.mjs` holds the shared modelling and light-baking code.
 - `tools/assets/make-home-glb.mjs` models the room, ray-traces day, moon and lamp
   light per vertex, and writes `home_room.glb`. Run it with `node` after any
   change to the room (about 2 minutes; `RAYS=48` for a quick preview).
@@ -80,7 +87,7 @@ from forfeits only. Tunables are in the single-row `app_config` table.
   `node --test tools/tests/pathfinding.test.mjs`.
 - The bake drops faces that point away from the camera, so the camera must not
   rotate. `roomLook.ts` blends the baked light; real lights affect only the avatar.
-- The avatar (`avatarModel.ts`) is a placeholder built in code.
+- The avatar (`WorldAvatar.tsx`, `avatarModel.ts`) is a placeholder built in code.
 - It presents state only: no new tables, RPCs, coins or dependencies.
 - Long-press the greeting in a dev build for a performance readout. Measured in a
   desktop browser: 15 draw calls. Not yet measured on a phone. The room is about
@@ -90,6 +97,22 @@ Assumptions, not approved decisions: Home is the first of five tabs; the room is
 5 x 5 m with all furniture fixed; the equipped room sets only the wall colour; the
 equipped outfit sets avatar colours and hat; night runs 17:00 to 07:00 local time;
 idle motion is capped near 30 fps; all models are made in code.
+
+## Town prototype
+
+- `places.ts` registers every place. A new place needs a layout file, a model
+  script and an entry there. `director.ts` is the transition state machine.
+- `townLayout.ts` is shared by the app and `tools/assets/make-town-glb.mjs`. After
+  moving anything, rebake (about 2 minutes; `RAYS=32` for a preview) and run the tests.
+- One place is mounted at a time, and one GL canvas. The Home tab unmounts its
+  canvas while `/world` is open.
+- The bake needs slopes steeper than the camera angle to be visible (see the cliff).
+- `RoomLook` takes the outdoor `SKY` shader, which also lowers the sun strength.
+- Long-press the place name in a dev build for a performance readout. Desktop browser at
+  393x852: 14 draw calls, 91k triangles, 31 fps idle (capped), 60 fps walking. **Not
+  measured on a phone.**
+- The library has no interior: its card starts session setup. Stars, lanterns and the
+  clock are decorative. No audio or haptics.
 
 ## 3D implementation (Phase 0)
 
@@ -120,10 +143,14 @@ battery, and Android have no recorded measurement.
 4. 2026-12-01: blueprint and Phase 0 World lab, then the `three` crash fix.
 5. 2026-12-02: Home tab with a light-baked 3D room and walking avatar.
 
+6. 2026-12-02: town prototype, in-game phone and blue-hour palette (not yet approved).
+
 ## Decisions
 
 Settled in code: coins only (real money waits on legal review), server
-authority, pools as rolling cohorts, Evergreen tokens with Fraunces and Inter.
+authority, pools as rolling cohorts, Fraunces and Inter.
+The blue-hour palette replaced the Evergreen colours in `tokens.ts`; the owner asked for
+the green to be reconsidered but has not approved the new values (W2).
 
 Not recorded as approved: everything in `docs/BLUEPRINT.md` section 12
 (D1-D10) and the economy in 6.4. Treat them as proposals. README "Open
@@ -143,6 +170,9 @@ email address, so do not commit it without asking.
   files in `node_modules`, Node lists them as symlinks, and Metro fails with
   `EINVAL: invalid argument, readlink`. The same lockfile builds outside
   OneDrive. Keep the working copy outside any OneDrive folder.
+- `.env.supabase-local` has a placeholder anon key. Sign-in and queries work locally, but
+  Realtime answers 401 until the key from `npx supabase status` is used.
+- Shop purchases cannot be tested in a browser: React Native `Alert` does nothing on web.
 - Solo users cannot gain coins: winnings only come from other users' forfeits.
 - Any backgrounding, including locking the phone, flags the session at once.
 - `npx expo lint` reports 18 errors and 1 warning (React hooks rules and a
@@ -161,7 +191,7 @@ email address, so do not commit it without asking.
 npx tsc --noEmit
 npx expo lint
 npx expo-doctor
-node --test tools/tests/pathfinding.test.mjs
+node --test tools/tests/pathfinding.test.mjs tools/tests/world.test.mjs
 npm run test:permissions   # local Supabase
 npm run test:db            # needs a Postgres
 npm run test:e2e           # creates an account; refuses hosted by default
