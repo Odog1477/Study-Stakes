@@ -1,0 +1,929 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Study Stake Town Greybox</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE work
+   IDEA an architect's clay massing model you can walk through
+   PICTURE the model itself, full screen
+   COLOUR slate ground, plaster model, muted district tints, one gold for landmarks
+   TYPE system sans
+   LAYOUT model fills the screen; view controls in one bar at the bottom, stacked on a phone */
+:root{color-scheme:dark;--bg:#232b36;--ink:#f3efe6;--dim:#b9c0ca;--panel:#1b222ced;--gold:#e9b65c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;top:0;left:0;touch-action:none;display:block}
+header{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;padding:12px max(16px,env(safe-area-inset-left,0px));pointer-events:none}
+h1{font-size:18px;margin:0;text-shadow:0 1px 3px #0009}
+#where{color:var(--dim);margin:0;text-shadow:0 1px 3px #0009}
+#labels span{position:fixed;left:0;top:0;padding:2px 7px;border-radius:5px;background:var(--panel);font-size:13px;white-space:nowrap;pointer-events:none}
+#bar{position:fixed;bottom:0;left:0;right:0;background:var(--panel);padding:10px max(12px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px));display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select{font:inherit;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid #56616f;background:#303a47;color:var(--ink)}
+button[aria-pressed=true]{background:var(--gold);color:#241a08;border-color:var(--gold)}
+button:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#help{color:var(--dim);flex:1 1 220px;font-size:13px}
+.shot header,.shot #bar{display:none}
+</style>
+<canvas id="c" aria-label="3D massing model of the proposed town"></canvas>
+<header><h1 id="where">Town greybox</h1></header>
+<div id="labels"></div>
+<div id="bar">
+<select id="go" aria-label="Go to a place"></select>
+<button data-mode="aerial">Overview</button>
+<button data-mode="elevated">Elevated camera</button>
+<button data-mode="guided">Street camera</button>
+<button data-mode="fixed">Today's fixed camera</button>
+<button data-mode="orbit">Free camera</button>
+<span id="help"></span>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+// Greybox plan of the proposed town. A design study, not used by the app.
+// Metres. x = east, z = south, y = up. Points are [x, z, y].
+// The owner's map: Upper Town north, Lower Lanes in the middle, River south.
+
+/** Open places. `over` means it stands above other ground (a roof terrace). */
+const PLAZAS = [
+  { id: 'square', name: 'Lantern Square', district: 'square', y: 5, poly: [[-13, -6], [-5, -12], [7, -10], [14, -3], [12, 5], [4, 11], [-7, 9], [-12, 5]] },
+  { id: 'hall', name: 'Hall Terrace', district: 'upper', y: 12, poly: [[-39, -50], [-22, -54.5], [-13, -48], [-16, -36], [-33, -34], [-38, -38]] },
+  { id: 'green', name: 'Hill Green', district: 'hill', y: 13, poly: [[15, -39], [22, -42], [29, -36], [27, -29], [18, -28]] },
+  { id: 'belvedere', name: 'Belvedere', district: 'hill', y: 18, poly: [[27, -52], [33, -55], [40, -52], [39, -45], [31, -44]] },
+  { id: 'yard', name: 'Kiln Yard', district: 'artisan', y: 6, poly: [[29, -1], [37, -5], [44, 0], [42, 9], [33, 10]] },
+  { id: 'bakers', name: 'Baker’s Yard', district: 'market', y: 7, poly: [[-41, -10], [-33, -10], [-32, -2], [-40, 0]] },
+  { id: 'garden', name: 'Hidden Gardens', district: 'garden', y: 2, poly: [[-50, 23], [-40, 18], [-30, 22], [-28, 32], [-35, 38], [-48, 37]] },
+  { id: 'quay', name: 'Riverside Quay', district: 'quay', y: 0.6, poly: [[-30, 42], [-12, 44], [8, 42], [26, 43], [42, 42], [42, 50], [24, 50], [4, 49], [-14, 50], [-29, 48]] },
+  { id: 'landing', name: 'Boat Landing', district: 'quay', y: -0.1, over: true, poly: [[-12, 51.5], [5, 51.5], [5, 55], [-12, 55]] },
+  { id: 'tearoof', name: 'Tea House roof', district: 'quay', y: 6, over: true, poly: [[16, 33], [25, 33], [25, 40], [16, 40]] },
+];
+
+/** Streets. `steps` lists the segments (by index) that are stairs. `front` = building style on each side. */
+const PATHS = [
+  { id: 'market', name: 'Market Street', district: 'market', w: 5, front: 'shop', pts: [[-11, 1, 5], [-19, 3, 5.4], [-26, -3, 6.4], [-27, -13, 7.8], [-21, -21, 9.2], [-24, -30, 10.8], [-26, -36, 12]] },
+  { id: 'hallsteps', name: 'Clock Steps', district: 'upper', w: 3.2, front: 'tall', steps: [0, 2], pts: [[-4, -11, 5], [-6, -18, 8.3], [-9, -23, 8.5], [-15, -30, 12], [-17, -37, 12]] },
+  { id: 'highrow', name: 'High Row', district: 'upper', w: 3.8, front: 'tall', pts: [[-14, -44, 12], [-5, -47, 12.3], [4, -42, 12.7], [11, -38, 13], [17, -36, 13]] },
+  { id: 'catsteps', name: 'Cat Steps', district: 'hill', w: 2.4, front: 'cottage', steps: [0, 1, 2], pts: [[20, -30, 13], [16, -23, 10], [18, -17, 7.6], [11, -7, 5]] },
+  { id: 'rise', name: 'Chimney Rise', district: 'hill', w: 3, front: 'cottage', steps: [0, 1], pts: [[25, -37, 13], [26, -43, 15.6], [31, -47, 18]] },
+  { id: 'crescent', name: 'Hill Crescent', district: 'hill', w: 4, front: 'cottage', steps: [3, 4], pts: [[38, -48, 18], [46, -43, 17], [51, -33, 15.4], [48, -23, 13.8], [42, -15, 9.4], [38, -8, 6.8], [37, -3, 6]] },
+  { id: 'orchard', name: 'Orchard Walk', district: 'hill', w: 2.6, front: 'cottage', pts: [[27, -32, 13], [35, -33, 13.6], [43, -29, 14], [48, -26, 14.3]] },
+  { id: 'artisan', name: 'Artisan Row', district: 'artisan', w: 4, front: 'shop', pts: [[12, 2, 5], [20, 5, 5.3], [26, 2, 5.8], [31, 3, 6]] },
+  { id: 'kilnhill', name: 'Kiln Hill', district: 'artisan', w: 3.8, front: 'shop', pts: [[38, 8, 6], [44, 17, 4.6], [41, 27, 3], [36, 35, 1.7], [35, 43, 0.6]] },
+  { id: 'lane', name: 'Lantern Lane', district: 'lanes', w: 2.8, front: 'tall', pts: [[1, 9, 5], [5, 17, 4.1], [-2, 25, 3], [-4, 33, 1.8], [1, 43, 0.6]] },
+  { id: 'tanner', name: 'Tanner’s Cut', district: 'lanes', w: 2.6, front: 'tall', pts: [[-30, 27, 2], [-20, 31, 2.2], [-11, 27, 2.6], [-2, 25, 3], [10, 25, 2.9], [21, 28, 2.6], [31, 24, 2.8], [41, 26, 3.1]] },
+  { id: 'westloop', name: 'Willow Way', district: 'garden', w: 3.2, front: 'cottage', pts: [[-19, 3, 5.4], [-27, 9, 4.2], [-31, 16, 2.8], [-37, 22, 2]] },
+  { id: 'gardenquay', name: 'Reed Path', district: 'garden', w: 2.6, pts: [[-33, 35, 2], [-30, 40, 1.2], [-26, 44, 0.6]] },
+  { id: 'wall', name: 'Old Wall Walk', district: 'garden', w: 2.6, steps: [0, 4], pts: [[-46, 25, 2], [-51, 16, 5.4], [-50, 5, 6.6], [-47, -5, 7.2], [-48, -17, 8.6], [-45, -27, 12], [-36, -38, 12]] },
+  { id: 'thimble', name: 'Thimble Alley', district: 'market', w: 2.2, pts: [[-24, -17, 8.4], [-17, -19, 8.5], [-9.5, -23, 8.5]] },
+  { id: 'pin', name: 'Pinmaker\u2019s Passage', district: 'market', w: 2.2, pts: [[-23.5, -29, 10.6], [-33, -27, 11.4], [-45, -26.5, 12]] },
+  { id: 'bakerin', name: 'Crumb Alley', district: 'market', w: 2, pts: [[-26, -4, 6.5], [-30, -5, 6.8], [-34, -5, 7]] },
+  { id: 'bakerout', name: 'Crumb Alley', district: 'market', w: 2, pts: [[-39, -5, 7], [-47, -5, 7.2]] },
+  { id: 'skybridge', name: 'Rooftop Walk', district: 'artisan', w: 2.4, over: true, pts: [[35, 9, 6], [32, 17, 6.2], [26, 26, 6.3], [21, 34, 6]] },
+  { id: 'teasteps', name: 'Tea House Steps', district: 'quay', w: 2.2, over: true, steps: [0, 1], pts: [[17, 37, 6], [11.5, 37, 3.4], [10, 43.5, 0.6]] },
+  { id: 'landingsteps', name: 'Boat Landing', district: 'quay', w: 4, over: true, steps: [0], pts: [[-3, 48.8, 0.6], [-3, 52, -0.1]] },
+  { id: 'bridge', name: 'Ferry Bridge', district: 'future', w: 4.4, over: true, pts: [[34, 48, 0.6], [35, 54, 2.1], [36, 60, 2.6], [37, 66, 2.1], [38, 73, 0.8]] },
+];
+
+/** Placed by hand. Everything else is placeholder massing generated along the streets. */
+const LANDMARKS = [
+  { id: 'townhall', name: 'Town Hall', x: -33, z: -58.5, w: 17, d: 8, rot: -0.23, h: 10, roof: 4 },
+  { id: 'clock', name: 'Clock Tower', x: -21.5, z: -60, w: 5, d: 5, rot: -0.23, h: 24, roof: 7, tower: true },
+  { id: 'library', name: 'Grand Library', x: -49, z: -42, w: 12, d: 14, rot: 0.1, h: 9, roof: 5 },
+  { id: 'observatory', name: 'Observatory', x: 25, z: -57.5, w: 8, d: 8, rot: 0, h: 8, round: true },
+  { id: 'tree', name: 'Lantern Tree', x: 3, z: -2, w: 2, d: 2, rot: 0, h: 8, tree: true },
+  { id: 'community', name: 'Community House', x: -11, z: 14, w: 10, d: 8, rot: -0.3, h: 7, roof: 4 },
+  { id: 'cafe', name: 'Corner Café', x: 20, z: -5, w: 8, d: 7, rot: 0.5, h: 6.5, roof: 3.5 },
+  { id: 'bakery', name: 'Bakery', x: -33.5, z: -15, w: 7, d: 7, rot: 0.1, h: 7, roof: 4 },
+  { id: 'kiln', name: 'Kiln Chimney', x: 46.5, z: 5, w: 3, d: 3, rot: 0, h: 17, round: true },
+  { id: 'greenhouse', name: 'Greenhouse', x: -43, z: 34, w: 9, d: 5, rot: 0.1, h: 3.4, roof: 2.2, glass: true },
+  { id: 'teahouse', name: 'Tea House', x: 20.5, z: 36.5, w: 8.6, d: 6.6, rot: 0, h: 3.6, flat: 5.85 },
+  { id: 'boathouse', name: 'Boathouse', x: -21, z: 53.4, w: 9, d: 6.4, rot: 0.06, h: 4.2, roof: 3, y: 0.4 },
+  { id: 'home', name: 'Your first home', x: 56.5, z: -32, w: 6, d: 6, rot: 0.15, h: 4.5, roof: 3.2, home: true },
+  { id: 'gate', name: 'Future district gate', x: 38.3, z: 75, w: 10, d: 3, rot: 0.1, h: 6, arch: true, roof: 3, y: 0.8 },
+];
+
+/** Buildings that cross a street: you walk underneath. Turned to face the street below. */
+const ARCHES = [
+  { id: 'marketarch', name: 'Market Arch', on: 'market', near: [-15.4, 2.2], w: 9.4, d: 4, h: 5, roof: 3 },
+  { id: 'clockarch', name: 'Clock Arch', on: 'hallsteps', near: [-7.5, -20.6], w: 7.5, d: 4, h: 4.5, roof: 3.2 },
+  { id: 'riverarch', name: 'River Arch', on: 'lane', near: [-2, 36.5], w: 6.4, d: 5, h: 4.5, roof: 3.2 },
+];
+
+/** Views that must stay open. From a standing eye to a target point. */
+const SIGHTLINES = [
+  { id: 'square-clock', name: 'Clock tower from Lantern Square', from: [4, 6], to: [-21.5, -60, 33] },
+  { id: 'highrow-square', name: 'The square revealed from High Row', from: [3.4, -42.4], to: [3, -2, 11] },
+  { id: 'belvedere-river', name: 'River and bridge from the Belvedere', from: [34, -47], to: [36, 60, 3] },
+  { id: 'belvedere-square', name: 'Lantern Tree from the Belvedere', from: [32, -46], to: [3, -2, 12] },
+  { id: 'belvedere-water', name: 'Open water from the Belvedere', from: [33, -46], to: [28, 66, -0.5] },
+  { id: 'belvedere-roofs', name: 'Lower Lanes from the Belvedere', from: [33, -46], to: [20.5, 36.5, 9] },
+  { id: 'quay-clock', name: 'Clock tower from the quay', from: [-18, 47], to: [-21.5, -60, 35] },
+  { id: 'teahouse-kiln', name: 'Kiln chimney from the Tea House roof', from: [23, 35], to: [46.5, 5, 21] },
+  { id: 'bridge-town', name: 'Whole town from the Ferry Bridge', from: [36, 60], to: [25, -57.5, 25] },
+];
+
+/** Left empty on purpose: room to step back and look. [x, z, radius] */
+const KEEP_OPEN = [[6.5, -49.5, 5], [35, -58, 5.5], [45, 47, 8], [-35, 46, 7], [5, 14.5, 4.5], [33, -38.5, 5], [3.6, -35, 4.5], [11, 38.5, 4.5], [14.5, -17.5, 3], [20, -22, 2.5], [-41.5, -42, 6], [-30, -52.5, 5]];
+
+/** On a street, stops where the camera turns to a view. [x, z, look x, look z] */
+const VISTAS = [[3.8, -42.2, 3, -2]];
+
+/** In squares, where the camera looks at each part of town: player at [x, z] looks towards [tx, tz]. */
+const CAMERA_ANCHORS = [
+  [0, 4, -14, -40], [9, -2, 0, -30], [-9, 3, -20, -40], [2, 12, 1, -8], [-15, 2, -30, -6], [-26, -4, -28, -20], [-26, -14, -20, -30],
+  [-22, -24, -27, -45], [-5, -13, -8, -30], [-12, -27, -19, -45], [-26, -42, -26, -60], [-6, -46, 12, -38], [4, -42, 3, 0], [13, -37, 30, -42],
+  [22, -35, 34, -56], [26, -43, 34, -56], [34, -49, 30, 0], [47, -41, 52, -28], [49, -26, 42, -8], [40, -11, 37, 10], [17, -20, 21, -36], [14, -12, 18, -26],
+  [37, -33, 50, -27], [20, 4, 36, 2], [36, 3, 47, 5], [43, 16, 40, 32], [39, 30, 35, 52], [32, 17, 22, 36], [20, 36, 20, 60], [5, 17, 1, 0], [-2, 25, -4, 40],
+  [-3, 34, 2, 50], [10, 25, 25, 27], [-15, 29, -2, 25], [-27, 9, -36, 24], [-38, 27, -54, 18], [-50, 14, -49, -10], [-47, -10, -45, -36], [-36, -5, -27, -5],
+  [-18, 46, 12, 42], [4, 46, 30, 48], [30, 46, 36, 62], [36, 62, 20, 10], [37, 70, 25, 10],
+];
+
+/** Key places, used by the checks and by the viewer's buttons. */
+const PLACES = [
+  ['square', 'Lantern Square', 4, 5], ['market', 'Market Street', -26, -8], ['hall', 'Town Hall and Library', -25, -42],
+  ['hill', 'Residential Hill', 22, -33], ['belvedere', 'Belvedere', 34, -48], ['artisan', 'Artisan Quarter', 34, 4],
+  ['garden', 'Hidden Gardens', -38, 26], ['quay', 'Riverside Quay', 2, 46], ['bridge', 'Ferry Bridge', 36, 60], ['home', 'Your first home', 51, -33],
+];
+
+const WATER = -0.6;
+const WALK_SPEED = 3.2;
+const bank = (x) => 51 + 1.2 * Math.sin(x / 13);
+const BOUNDS = { x0: -74, x1: 74, z0: -78, z1: 92 };
+
+// ---------- geometry ----------
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function smooth(pts, steps) {
+  const out = [];
+  const at = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+  const cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const n = Math.max(3, Math.round(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) / 1.2));
+    for (let k = 0; k < n; k++) {
+      const t = k / n;
+      out.push({ x: cr(at(i - 1)[0], at(i)[0], at(i + 1)[0], at(i + 2)[0], t), z: cr(at(i - 1)[1], at(i)[1], at(i + 1)[1], at(i + 2)[1], t), y: lerp(pts[i][2], pts[i + 1][2], t), step: !!steps?.includes(i) });
+    }
+  }
+  const e = pts[pts.length - 1];
+  out.push({ x: e[0], z: e[1], y: e[2], step: false });
+  return out;
+}
+
+function inPoly(poly, x, z) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const SURFACES = [
+  ...PLAZAS.map((p) => ({ ...p, kind: 'plaza' })),
+  ...PATHS.map((p) => ({ ...p, kind: 'path', line: smooth(p.pts, p.steps) })),
+];
+for (const s of SURFACES) {
+  const ps = s.kind === 'plaza' ? s.poly : s.line.map((p) => [p.x, p.z]);
+  const m = s.kind === 'plaza' ? 1 : s.w;
+  s.box = [Math.min(...ps.map((p) => p[0])) - m, Math.max(...ps.map((p) => p[0])) + m, Math.min(...ps.map((p) => p[1])) - m, Math.max(...ps.map((p) => p[1])) + m];
+}
+
+for (const a of ARCHES) {
+  const { line } = SURFACES.find((s) => s.id === a.on);
+  let i = 1;
+  line.forEach((p, k) => { if (k && k < line.length - 1 && Math.hypot(p.x - a.near[0], p.z - a.near[1]) < Math.hypot(line[i].x - a.near[0], line[i].z - a.near[1])) i = k; });
+  Object.assign(a, { x: line[i].x, z: line[i].z, y: line[i].y, rot: Math.atan2(-(line[i + 1].x - line[i - 1].x), line[i + 1].z - line[i - 1].z), arch: true });
+}
+
+/** Height of a surface at a point, or null when the point is off it. */
+function heightOn(s, x, z, grow = 0) {
+  if (x < s.box[0] || x > s.box[1] || z < s.box[2] || z > s.box[3]) return null;
+  if (s.kind === 'plaza') {
+    if (inPoly(s.poly, x, z)) return s.y;
+    if (!grow) return null;
+    for (let i = 0; i < s.poly.length; i++) {
+      const a = s.poly[i], b = s.poly[(i + 1) % s.poly.length];
+      if (segDist(x, z, a[0], a[1], b[0], b[1])[0] < grow) return s.y;
+    }
+    return null;
+  }
+  let best = s.w / 2 + grow, y = null;
+  for (let i = 0; i < s.line.length - 1; i++) {
+    const a = s.line[i], b = s.line[i + 1];
+    const [d, t] = segDist(x, z, a.x, a.z, b.x, b.z);
+    if (d < best) { best = d; y = lerp(a.y, b.y, t); }
+  }
+  return y;
+}
+function segDist(x, z, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return [Math.hypot(x - ax - dx * t, z - az - dz * t), t];
+}
+
+/** Walkable height nearest to `from` (so you can be under or on a bridge). */
+function ground(x, z, from, reach = 0.75) {
+  let best = null;
+  for (const s of SURFACES) {
+    const y = heightOn(s, x, z);
+    if (y === null || Math.abs(y - from) > reach) continue;
+    if (best === null || Math.abs(y - from) < Math.abs(best - from)) best = y;
+  }
+  return best;
+}
+/** Lowest walkable height, ignoring what came before. */
+function anyGround(x, z) {
+  let best = null;
+  for (const s of SURFACES) {
+    const y = heightOn(s, x, z);
+    if (y !== null && (best === null || y < best)) best = y;
+  }
+  return best;
+}
+
+const samples = [];
+for (const s of SURFACES) {
+  if (s.over) continue;
+  if (s.kind === 'path') for (const p of s.line) samples.push([p.x, p.z, p.y]);
+  else for (let x = s.box[0]; x <= s.box[1]; x += 2.5) for (let z = s.box[2]; z <= s.box[3]; z += 2.5) if (inPoly(s.poly, x, z)) samples.push([x, z, s.y]);
+}
+/** Land between the streets. */
+function terrain(x, z) {
+  const b = bank(x);
+  if (z > b) {
+    const far = z - b - 17;
+    return far > 0 ? Math.min(0.75 + far * 0.05, 3) : -2.4;
+  }
+  for (const s of SURFACES) {
+    if (s.over) continue;
+    const y = heightOn(s, x, z, 0.5);
+    if (y !== null) return y - 0.12;
+  }
+  let sum = 0, w = 0;
+  for (const [sx, sz, sy] of samples) {
+    const d = (sx - x) * (sx - x) + (sz - z) * (sz - z) + 0.2;
+    const k = 1 / (d * d);
+    sum += sy * k; w += k;
+  }
+  return sum / w - 0.12 + Math.max(0, -z - 60) * 0.5;
+}
+
+// ---------- buildings ----------
+let seed = 20261202;
+const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
+const range = (a, b) => lerp(a, b, rnd());
+const STYLE = {
+  shop: { w: [4.6, 7], d: [6, 8], h: [6, 9], roof: [2.6, 4], gap: 0.15 },
+  tall: { w: [4, 6], d: [5.5, 7.5], h: [7.5, 11], roof: [3, 4.6], gap: 0.1 },
+  cottage: { w: [5, 7], d: [5, 6.5], h: [4, 6.5], roof: [2.8, 3.8], gap: 2.2 },
+};
+
+function corners(b, grow = 0) {
+  const c = Math.cos(b.rot), s = Math.sin(b.rot), w = b.w / 2 + grow, d = b.d / 2 + grow;
+  return [[-w, -d], [w, -d], [w, d], [-w, d]].map(([u, v]) => [b.x + u * c - v * s, b.z + u * s + v * c]);
+}
+function inBuilding(b, x, z, grow = 0) {
+  const c = Math.cos(b.rot), s = Math.sin(b.rot), dx = x - b.x, dz = z - b.z;
+  return Math.abs(dx * c + dz * s) < b.w / 2 + grow && Math.abs(-dx * s + dz * c) < b.d / 2 + grow;
+}
+function overlap(a, b) {
+  if (Math.hypot(a.x - b.x, a.z - b.z) > (a.w + a.d + b.w + b.d) / 2) return false;
+  for (const q of [a, b]) for (const [ax, az] of [[Math.cos(q.rot), Math.sin(q.rot)], [-Math.sin(q.rot), Math.cos(q.rot)]]) {
+    const p = (k) => corners(k, -0.05).map(([x, z]) => x * ax + z * az);
+    const pa = p(a), pb = p(b);
+    if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return false;
+  }
+  return true;
+}
+function* footprint(b, n = 5) {
+  const c = Math.cos(b.rot), s = Math.sin(b.rot);
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+    const u = (i / n - 0.5) * b.w, v = (j / n - 0.5) * b.d;
+    yield [b.x + u * c - v * s, b.z + u * s + v * c];
+  }
+}
+const top = (b) => (b.flat ?? b.y + b.h + (b.roof ?? 0));
+
+const eye = (f) => [f[0], f[1], (f[2] ?? Math.max(...SURFACES.map((s) => heightOn(s, f[0], f[1]) ?? -9))) + 1.6];
+/** Points along a view, as [x, z, y]. */
+function* along(line) {
+  const a = eye(line.from), b = line.to;
+  const n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.4);
+  for (let i = 1; i < n; i++) yield [lerp(a[0], b[0], i / n), lerp(a[1], b[1], i / n), lerp(a[2], b[2], i / n)];
+}
+
+const BUILDINGS = [];
+for (const l of LANDMARKS) {
+  const ys = [...footprint(l)].map(([x, z]) => terrain(x, z));
+  l.y ??= Math.max(...ys);
+  l.base = Math.min(...ys) - 0.5;
+  BUILDINGS.push({ ...l, kind: 'landmark' });
+}
+
+function tryLot(x, z, rot, style, frontY, district, apart = 0) {
+  const st = STYLE[style];
+  const b = { x, z, rot, kind: 'massing', district, style, y: frontY };
+  b.w = st._w; b.d = st._d; b.h = Math.min(range(...st.h), b.w * 1.9); b.roof = Math.min(range(...st.roof), b.w * 0.8);
+  if (z > bank(x) - 3 || KEEP_OPEN.some((k) => Math.hypot(k[0] - x, k[1] - z) < k[2] + Math.min(b.w, b.d) / 2)) return;
+  const ys = [];
+  for (const [px, pz] of footprint(b)) {
+    for (const s of SURFACES) {
+      const y = heightOn(s, px, pz, 0.25);
+      if (y !== null) return;
+    }
+    ys.push(terrain(px, pz));
+  }
+  b.base = Math.min(...ys) - 0.5;
+  if (Math.max(...ys) > b.y + 3.2) b.y = Math.max(...ys) - 3;
+  for (const o of [...BUILDINGS, ...ARCHES]) if (overlap({ ...b, w: b.w + apart, d: b.d + apart }, o)) return;
+  for (const line of SIGHTLINES) for (const [px, pz, py] of along(line)) {
+    if (inBuilding(b, px, pz, 0.5) && py < top(b) + 0.4) {
+      b.h -= top(b) + 0.4 - py;
+      if (b.h < 3) return;
+    }
+  }
+  BUILDINGS.push(b);
+  return true;
+}
+
+function frontage(line, style, half, district) {
+  for (const side of [-1, 1]) {
+    let i = 0, along = 0;
+    const len = [0];
+    for (let k = 1; k < line.length; k++) len.push(len[k - 1] + Math.hypot(line[k].x - line[k - 1].x, line[k].z - line[k - 1].z));
+    const total = len[len.length - 1];
+    while (along < total) {
+      const st = STYLE[style];
+      st._w = range(...st.w); st._d = range(...st.d);
+      const mid = along + st._w / 2;
+      while (i < line.length - 2 && len[i + 1] < mid) i++;
+      const a = line[i], b = line[i + 1], t = (mid - len[i]) / (len[i + 1] - len[i] || 1);
+      const dx = (b.x - a.x) / (len[i + 1] - len[i] || 1), dz = (b.z - a.z) / (len[i + 1] - len[i] || 1);
+      let done = false;
+      const full = [st._w, st._d];
+      for (const [push, size] of [[0.35, 1], [0.8, 1], [0.35, 0.8], [0.35, 0.65], [1.2, 0.65], [0.35, 0.5]]) {
+        st._w = full[0] * size; st._d = full[1] * size;
+        const off = half + push + st._d / 2 + range(0, 0.35);
+        done = tryLot(lerp(a.x, b.x, t) - dz * off * side, lerp(a.z, b.z, t) + dx * off * side, Math.atan2(dz, dx), style, lerp(a.y, b.y, t), district);
+        if (done) break;
+      }
+      along += done ? st._w + st.gap * range(0.6, 1.4) : 1;
+    }
+  }
+}
+for (const s of SURFACES) {
+  if (s.kind === 'path' && s.front) frontage(s.line, s.front, s.w / 2, s.district);
+}
+for (const [id, style] of [['square', 'tall'], ['hall', 'tall'], ['green', 'cottage'], ['yard', 'shop'], ['bakers', 'shop'], ['quay', 'tall']]) {
+  const p = PLAZAS.find((q) => q.id === id);
+  for (let i = 0; i < p.poly.length; i++) {
+    const a = p.poly[i], b = p.poly[(i + 1) % p.poly.length];
+    frontage([{ x: a[0], z: a[1], y: p.y }, { x: b[0], z: b[1], y: p.y }], style, 0, p.district);
+  }
+}
+
+// second rows, courts and back gardens behind the street fronts
+for (let i = 0; i < 2600; i++) {
+  const x = range(-60, 60), z = range(-62, 50);
+  let near = null, nd = 99;
+  for (const s of SURFACES) if (s.kind === 'path' && s.front) for (let k = 0; k < s.line.length - 1; k++) {
+    const d = Math.hypot(s.line[k].x - x, s.line[k].z - z);
+    if (d < nd) { nd = d; near = [s, k]; }
+  }
+  if (nd > 15) continue;
+  const [s, k] = near, a = s.line[k], b = s.line[k + 1], st = STYLE[s.front];
+  st._w = range(...st.w) * 0.95; st._d = range(...st.d) * 0.9;
+  tryLot(x, z, Math.atan2(b.z - a.z, b.x - a.x) + range(-0.12, 0.12), s.front, terrain(x, z), s.district, s.front === 'cottage' ? 3 : 1);
+}
+
+/** Trees: gardens inside the town, woods around it. [x, z, y, size] */
+const TREES = [];
+for (let i = 0; i < 3600; i++) {
+  const x = range(-108, 108), z = range(-108, 50);
+  const edge = Math.abs(x) > 60 || z < -62;
+  if (!edge && i % 3) continue;
+  if (z > bank(x) - 2 || TREES.some((t) => Math.hypot(t[0] - x, t[1] - z) < 2.6)) continue;
+  if (KEEP_OPEN.some((k) => Math.hypot(k[0] - x, k[1] - z) < k[2] + 2)) continue;
+  if (SURFACES.some((s) => heightOn(s, x, z, 2.6) !== null) || [...BUILDINGS, ...ARCHES].some((b) => inBuilding(b, x, z, 1.6))) continue;
+  const t = [x, z, terrain(x, z), range(0.75, 1.25)];
+  if (SIGHTLINES.some((l) => { for (const q of along(l)) if (Math.hypot(q[0] - x, q[1] - z) < 2 && q[2] < t[2] + 6 * t[3]) return true; return false; })) continue;
+  TREES.push(t);
+}
+
+// ---------- guided camera ----------
+const CAMERA = { fov: 56, distance: 12.5, low: 0.2, pitches: [10, 18, 28, 40, 54] };
+const solid = (x, y, z) => {
+  if (y < terrain(x, z) + 0.3) return true;
+  for (const s of SURFACES) { const h = heightOn(s, x, z, 0.1); if (h !== null && y > h - 0.7 && y < h + 0.3) return true; }
+  for (const b of BUILDINGS) if (!b.tree && !b.arch && inBuilding(b, x, z, 0.3) && y < (b.flat ?? b.y + b.h + (b.roof ?? 0) * 0.5)) return true;
+  for (const a of ARCHES) if (inBuilding(a, x, z, 0.2) && y > a.y + 3 && y < a.y + a.h + 4) return true;
+  return false;
+};
+/** Room behind the player. Looks over obstacles before it moves closer. Returns { pitch, d }. */
+function boom(x, y, z, hx, hz, full = CAMERA.distance, pitches = CAMERA.pitches) {
+  let best = { pitch: pitches[0], d: 0 };
+  for (const pitch of pitches) {
+    const t = (pitch * Math.PI) / 180;
+    let d = 0.8;
+    while (d < full && !solid(x - hx * Math.cos(t) * (d + 0.25), y + 1.5 + Math.sin(t) * (d + 0.25), z - hz * Math.cos(t) * (d + 0.25))) d += 0.25;
+    if (d > best.d + 1.5) best = { pitch, d };
+    if (best.d >= full * 0.55) break;
+  }
+  return best;
+}
+
+// ---------- elevated camera (candidate, refines the street camera) ----------
+// near: the avatar fills the frame. far: the neighbourhood. Between them: normal play, which
+// opens up in squares and comes closer and steeper in lanes.
+const ELEVATED = { fov: 46, low: 0.2, near: { d: 5.5, pitch: 8 }, lane: { d: 15, pitch: 29 }, square: { d: 19, pitch: 22 }, far: { d: 40, pitch: 42 } };
+/** 0 in a narrow lane, 1 in a wide square. */
+function openness(x, z, y) {
+  let sum = 0;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    let d = 1;
+    while (d < 14 && !BUILDINGS.some((b) => !b.tree && !b.arch && y + 2 < top(b) && inBuilding(b, x + Math.cos(a) * d, z + Math.sin(a) * d))) d += 1;
+    sum += d / 12;
+  }
+  return Math.max(0, Math.min(1, (sum - 5) / 6));
+}
+/** zoom runs from 0 (near) over 0.5 (play) to 1 (far). Land can push the camera up, buildings never do. */
+function elevated(x, y, z, hx, hz, zoom = 0.5, open = openness(x, z, y)) {
+  const mix = (a, b, k) => ({ d: a.d + (b.d - a.d) * k, pitch: a.pitch + (b.pitch - a.pitch) * k });
+  const play = mix(ELEVATED.lane, ELEVATED.square, open);
+  const v = zoom < 0.5 ? mix(ELEVATED.near, play, zoom * 2) : mix(play, ELEVATED.far, zoom * 2 - 1);
+  for (; v.pitch < 62; v.pitch += 3) {
+    const t = (v.pitch * Math.PI) / 180;
+    let ok = true;
+    for (let d = 1.5; d < v.d + 0.5 && ok; d += 0.5) ok = y + 1.2 + Math.sin(t) * d > terrain(x - hx * Math.cos(t) * d, z - hz * Math.cos(t) * d) + 0.5;
+    if (ok) break;
+  }
+  return v;
+}
+/** Buildings between the camera and the player, or a little either side. The renderer fades these. */
+/** Number a building or arch carries in the viewer so it can be faded. 0 is never faded. */
+const fadeId = (b) => (BUILDINGS.includes(b) ? BUILDINGS.indexOf(b) + 1 : BUILDINGS.length + ARCHES.indexOf(b) + 1);
+
+function hiding(x, y, z, hx, hz, v) {
+  const t = (v.pitch * Math.PI) / 180, hit = new Set();
+  // five rays: the player's middle and both sides, wide enough to keep the frame round the player clear
+  for (const side of [0, -0.7, 0.7, -1.6, 1.6]) for (let d = side ? 2 : 0.6; d < v.d + 1; d += 0.4) {
+    const px = x - hx * Math.cos(t) * d - hz * side, pz = z - hz * Math.cos(t) * d + hx * side, py = y + 1.1 + Math.sin(t) * d;
+    for (const b of [...BUILDINGS, ...ARCHES]) {
+      // an arch hides the player only with the mass above its opening, as drawn in viewer.html
+      if (b.arch) { if (py > b.y + 3.2 && py < b.y + b.h + 2 + (b.roof ?? 0) && inBuilding(b, px, pz)) hit.add(b); continue; }
+      // a tree's crown is a ball 1.4 times its width across, on top of the trunk (as drawn in viewer.html)
+      if (b.tree ? Math.hypot(px - b.x, py - b.y - b.h, pz - b.z) < b.w * 1.4 : py < top(b) && inBuilding(b, px, pz)) hit.add(b);
+    }
+  }
+  return [...hit];
+}
+
+/** The view is clear of buildings and land. */
+function clear(line) {
+  for (const [x, z, y] of along(line)) {
+    if (terrain(x, z) > y) return `ground at ${x.toFixed(0)},${z.toFixed(0)}`;
+    for (const b of [...BUILDINGS, ...ARCHES]) {
+      if (b.tree || !inBuilding(b, x, z) || y > top(b)) continue;
+      if (Math.hypot(x - line.to[0], z - line.to[1]) < 6) continue;
+      return b.name ?? `building at ${x.toFixed(0)},${z.toFixed(0)}`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Camera heading, a unit vector [x, z]. On a street the camera stands on the street behind the
+ * player, so it fits every bend. In squares the anchors decide. `going` is the way the player
+ * walks, so turning back turns the camera too.
+ */
+function heading(x, z, y, going) {
+  const v = VISTAS.find((q) => Math.hypot(q[0] - x, q[1] - z) < 2.2);
+  if (v) { const l = Math.hypot(v[2] - x, v[3] - z); return [(v[2] - x) / l, (v[3] - z) / l]; }
+  const open = anchored(x, z);
+  let on = null, gap = 0.8;
+  for (const s of SURFACES) {
+    const h = heightOn(s, x, z);
+    if (h !== null && s.kind === 'plaza' && Math.abs(h - (y ?? h)) < 0.5) return open;
+    if (h !== null && Math.abs(h - (y ?? h)) < gap) { gap = Math.abs(h - (y ?? h)); on = s; }
+  }
+  if (!on?.line) return open;
+  const L = on.line;
+  let i = 0;
+  L.forEach((p, k) => { if (Math.hypot(p.x - x, p.z - z) < Math.hypot(L[i].x - x, L[i].z - z)) i = k; });
+  const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)];
+  const want = going ?? open, sign = (b.x - a.x) * want[0] + (b.z - a.z) * want[1] >= 0 ? 1 : -1;
+  let left = 9, k = i, px = x, pz = z, dx = -(b.x - a.x) * sign, dz = -(b.z - a.z) * sign;
+  while (left > 0 && L[k - sign]) {
+    k -= sign;
+    dx = L[k].x - px; dz = L[k].z - pz;
+    left -= Math.hypot(dx, dz);
+    px = L[k].x; pz = L[k].z;
+  }
+  const l = Math.hypot(dx, dz) || 1;
+  if (left > 0) { px += (dx / l) * left; pz += (dz / l) * left; }
+  const d = Math.hypot(x - px, z - pz) || 1;
+  return [(x - px) / d, (z - pz) / d];
+}
+function anchored(x, z) {
+  let hx = 0, hz = 0;
+  for (const [ax, az, tx, tz] of CAMERA_ANCHORS) {
+    const k = 1 / (((ax - x) ** 2 + (az - z) ** 2 + 6) ** 2);
+    const d = Math.hypot(tx - ax, tz - az);
+    hx += ((tx - ax) / d) * k; hz += ((tz - az) / d) * k;
+  }
+  const l = Math.hypot(hx, hz) || 1;
+  return [hx / l, hz / l];
+}
+
+// ---------- walking ----------
+const CELL = 0.5;
+function walkGraph() {
+  const nodes = new Map();
+  const W = Math.round((BOUNDS.x1 - BOUNDS.x0) / CELL);
+  const H = Math.round((BOUNDS.z1 - BOUNDS.z0) / CELL);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = BOUNDS.x0 + i * CELL, z = BOUNDS.z0 + j * CELL;
+    const ys = [];
+    for (const s of SURFACES) {
+      const y = heightOn(s, x, z, -0.2);
+      if (y === null || ys.some((q) => Math.abs(q - y) < 0.3)) continue;
+      if (BUILDINGS.some((b) => !b.arch && inBuilding(b, x, z, 0.25) && y < top(b) - 0.5)) continue;
+      ys.push(y);
+    }
+    if (ys.length) nodes.set(j * W + i, ys.map((y) => ({ x, z, y, i, j })));
+  }
+  return { nodes, W };
+}
+/** Shortest walk. `blocked(node)` removes ground. Returns { metres, path } or null. */
+function walk(graph, from, to, blocked = () => false) {
+  const { nodes, W } = graph;
+  const near = ([x, z]) => {
+    let best = null, bd = 9;
+    for (const list of nodes.values()) for (const n of list) {
+      const d = Math.hypot(n.x - x, n.z - z) - n.y * 0.001;
+      if (d < bd) { bd = d; best = n; }
+    }
+    return best;
+  };
+  const a = near(from), b = near(to);
+  const dist = new Map([[a, 0]]), prev = new Map(), done = new Set();
+  const heap = [[0, a]];
+  const push = (e) => { heap.push(e); let i = heap.length - 1; while (i && heap[(i - 1) >> 1][0] > heap[i][0]) { const p = (i - 1) >> 1; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const r = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= heap[i][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return r; };
+  while (heap.length) {
+    const [d, n] = pop();
+    if (done.has(n)) continue;
+    done.add(n);
+    if (n === b) { const path = [n]; while (prev.has(path[0])) path.unshift(prev.get(path[0])); return { metres: d, path }; }
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue;
+      for (const m of nodes.get((n.j + dj) * W + n.i + di) ?? []) {
+        if (Math.abs(m.y - n.y) > 0.75 || blocked(m)) continue;
+        const nd = d + Math.hypot(di * CELL, dj * CELL, m.y - n.y);
+        if (nd < (dist.get(m) ?? Infinity)) { dist.set(m, nd); prev.set(m, n); push([nd, m]); }
+      }
+    }
+  }
+  return null;
+}
+
+const T = THREE, $ = (q) => document.querySelector(q);
+const opts = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+if (opts.shot) document.body.classList.add('shot');
+const renderer = new T.WebGLRenderer({ canvas: $('#c'), antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+renderer.outputEncoding = T.sRGBEncoding;
+const scene = new T.Scene();
+scene.background = new T.Color('#a9b9c9');
+scene.fog = new T.Fog('#a9b9c9', 90, 330);
+scene.add(new T.HemisphereLight('#dfe9f5', '#8a7f72', 0.62));
+const sun = new T.DirectionalLight('#ffe9c8', 0.75);
+sun.position.set(-70, 85, 50);
+sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.3;
+Object.assign(sun.shadow.camera, { left: -95, right: 95, top: 95, bottom: -95, near: 1, far: 260 });
+scene.add(sun);
+
+const TINT = { square: '#e2c07f', market: '#d99a78', upper: '#a9a3cc', hill: '#c8a3ae', artisan: '#cf8f7f', garden: '#9dbb8b', quay: '#8fb5c4', lanes: '#b7ab9c', future: '#9aa3ad' };
+const pos = [], col = [], cut = [];
+let cuts = 0; // number of the building being added, so it can be faded
+const color = new T.Color();
+const tri = (a, b, c, k) => { for (const p of [a, b, c]) pos.push(p[0], p[1], p[2]); color.set(k).convertSRGBToLinear(); for (let i = 0; i < 3; i++) { col.push(color.r, color.g, color.b); cut.push(cuts); } };
+const quad = (a, b, c, d, k) => { tri(a, b, c, k); tri(a, c, d, k); };
+
+// land
+const S = 0.8, LAND = { x0: -114, x1: 114, z0: -114, z1: 100 }, nx = Math.round((LAND.x1 - LAND.x0) / S), nz = Math.round((LAND.z1 - LAND.z0) / S);
+const hgt = [];
+for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) hgt.push(terrain(LAND.x0 + i * S, LAND.z0 + j * S) - 0.1);
+const V = (i, j) => [LAND.x0 + i * S, hgt[j * (nx + 1) + i], LAND.z0 + j * S];
+for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+  const a = V(i, j), b = V(i, j + 1), c = V(i + 1, j + 1), d = V(i + 1, j);
+  const rise = Math.max(a[1], b[1], c[1], d[1]) - Math.min(a[1], b[1], c[1], d[1]);
+  quad(a, b, c, d, rise > 0.9 ? '#9b9389' : '#a3ab94');
+}
+// streets and squares
+for (const s of SURFACES) {
+  const k = TINT[s.district];
+  if (s.kind === 'plaza') {
+    const c = s.poly.reduce((m, p) => [m[0] + p[0] / s.poly.length, m[1] + p[1] / s.poly.length], [0, 0]);
+    s.poly.forEach((p, i) => {
+      const q = s.poly[(i + 1) % s.poly.length];
+      const A = [p[0], s.y, p[1]], B = [q[0], s.y, q[1]], C = [c[0], s.y, c[1]];
+      tri(A, C, B, k); tri(A, B, C, k);
+      const lo = s.over ? s.y - 0.3 : Math.min(terrain(p[0] * 1.03, p[1] * 1.03), terrain(q[0], q[1]), s.y) - 1.2;
+      quad(A, B, [q[0], lo, q[1]], [p[0], lo, p[1]], '#a39a8e'); quad(B, A, [p[0], lo, p[1]], [q[0], lo, q[1]], '#a39a8e');
+    });
+    continue;
+  }
+  const L = s.line, edge = (i, side) => {
+    const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return [L[i].x - ((b.z - a.z) / l) * side * s.w / 2, L[i].z + ((b.x - a.x) / l) * side * s.w / 2];
+  };
+  for (let i = 0; i < L.length - 1; i++) {
+    const p = edge(i, 1), q = edge(i, -1), r = edge(i + 1, -1), t = edge(i + 1, 1);
+    const n = L[i].step ? Math.max(2, Math.round(Math.abs(L[i + 1].y - L[i].y) / 0.17)) : 1;
+    const mx = (L[i].x + L[i + 1].x) / 2, mz = (L[i].z + L[i + 1].z) / 2;
+    if (!s.over && PLAZAS.some((q) => !q.over && inPoly(q.poly, mx, mz) && Math.abs(q.y - L[i].y) < 0.7)) continue;
+    for (let m = 0; m < n; m++) {
+      const f = (u, v, w) => [u[0] + (v[0] - u[0]) * w, u[1] + (v[1] - u[1]) * w];
+      const P = f(p, t, m / n), Q = f(q, r, m / n), R = f(q, r, (m + 1) / n), U = f(p, t, (m + 1) / n);
+      const y0 = L[i].y + (L[i + 1].y - L[i].y) * (n > 1 ? (m + 0.5) / n : 0), y1 = n > 1 ? y0 : L[i + 1].y;
+      const lift = 0.03, kk = L[i].step ? '#efe6d3' : k;
+      quad([P[0], y0 + lift, P[1]], [U[0], y1 + lift, U[1]], [R[0], y1 + lift, R[1]], [Q[0], y0 + lift, Q[1]], kk);
+      quad([Q[0], y0 + lift, Q[1]], [R[0], y1 + lift, R[1]], [U[0], y1 + lift, U[1]], [P[0], y0 + lift, P[1]], kk);
+      for (const [A, B] of [[P, U], [R, Q]]) for (const g of [0, 1]) {
+        const [a, b] = g ? [A, B] : [B, A], d = s.over ? 0.5 : 1;
+        quad([a[0], y0 + lift, a[1]], [b[0], y1 + lift, b[1]], [b[0], y1 - d, b[1]], [a[0], y0 - d, a[1]], L[i].step ? '#b7ab97' : '#a39a8e');
+        if (s.over) quad([a[0], y0 + 0.9, a[1]], [b[0], y1 + 0.9, b[1]], [b[0], y1 - 0.1, b[1]], [a[0], y0 - 0.1, a[1]], '#c9bfae');
+      }
+    }
+    if (s.over && i % 6 === 3 && ground(L[i].x, L[i].z, L[i].y - 3.2, 0.6) === null) box({ x: L[i].x, z: L[i].z, w: 1, d: 1, rot: 0 }, Math.max(-2.4, terrain(L[i].x, L[i].z)), L[i].y - 0.4, '#a39a8e');
+  }
+}
+function box(b, lo, hi, k, grow = 0) {
+  const c = corners(b, grow);
+  for (let i = 0; i < 4; i++) { const p = c[i], q = c[(i + 1) % 4]; quad([p[0], hi, p[1]], [q[0], hi, q[1]], [q[0], lo, q[1]], [p[0], lo, p[1]], k); }
+  quad([c[3][0], hi, c[3][1]], [c[2][0], hi, c[2][1]], [c[1][0], hi, c[1][1]], [c[0][0], hi, c[0][1]], k);
+  quad([c[0][0], lo, c[0][1]], [c[1][0], lo, c[1][1]], [c[2][0], lo, c[2][1]], [c[3][0], lo, c[3][1]], k);
+}
+function roof(b, y, h, k) {
+  const c = corners(b, 0.3), mid = (p, q) => [(p[0] + q[0]) / 2, y + h, (p[1] + q[1]) / 2], e = (p) => [p[0], y - 0.1, p[1]];
+  if (b.tower) { const t = [b.x, y + h, b.z]; for (let i = 0; i < 4; i++) tri(t, e(c[(i + 1) % 4]), e(c[i]), k); return; }
+  // ridge along the longer side, with the gable to the street on narrow houses
+  const o = b.w >= b.d ? 0 : 1, [p, q, r, s] = [0, 1, 2, 3].map((i) => c[(i + o) % 4]);
+  const A = mid(q, r), B = mid(s, p);
+  quad(B, A, e(q), e(p), k); quad(A, B, e(s), e(r), k);
+  tri(A, e(r), e(q), '#d9d1c3'); tri(B, e(p), e(s), '#d9d1c3');
+}
+for (const b of [...BUILDINGS, ...ARCHES]) {
+  cuts = 0;
+  const own = b.kind !== 'massing', hue = new T.Color('#d8d0c2').lerp(new T.Color(TINT[b.district] ?? '#d8d0c2'), 0.22).getStyle();
+  const wall = b.home ? '#f2a65e' : own ? '#e6c98f' : hue, cap = b.home ? '#b9623a' : own ? '#b98b45' : '#8e8a8c';
+  if (b.round || b.tree) {
+    cuts = fadeId(b); // trees and towers fade whole, like buildings
+    const r = b.w / 2, m = b.tree ? 1.4 : 1;
+    const add = (g, y, k) => { g.translate(b.x, y, b.z); const q = g.toNonIndexed().attributes.position; for (let i = 0; i < q.count; i += 3) tri(...[0, 1, 2].map((n) => [q.getX(i + n), q.getY(i + n), q.getZ(i + n)]), k); };
+    add(new T.CylinderGeometry(b.tree ? 0.4 : r * (b.h > 12 ? 0.6 : 1), b.tree ? 0.7 : r, b.h, 12), b.y + b.h / 2, b.tree ? '#8a6b4f' : wall);
+    if (b.tree || b.h < 12) add(new T.SphereGeometry(r * m * (b.tree ? 2 : 1), 14, 8), b.y + b.h, b.tree ? '#e3b765' : cap);
+    continue;
+  }
+  const arch = b.arch;
+  if (arch) {
+    cuts = fadeId(b); // the mass over the opening fades; the piers stay
+    box(b, b.y + 3.2, b.y + b.h + 2, wall);
+    for (const s of [-1, 1]) { const o = (b.w / 2 - 0.5) * s; box({ x: b.x + Math.cos(b.rot) * o, z: b.z + Math.sin(b.rot) * o, w: 1, d: b.d, rot: b.rot }, b.y - 1.5, b.y + 3.3, wall); }
+    roof(b, b.y + b.h + 2, b.roof, cap);
+    continue;
+  }
+  if (!b.flat) box(b, b.base - 0.5, b.y + 0.45, '#8f877d', 0.12);
+  cuts = fadeId(b);
+  box(b, b.base, b.flat ?? b.y + b.h, b.glass ? '#bfe0dc' : wall);
+  if (b.roof) roof(b, b.y + b.h, b.roof, b.glass ? '#d6efec' : cap);
+}
+const solidOf = (g, x, y, z, k) => { g = g.index ? g.toNonIndexed() : g; g.translate(x, y, z); const q = g.attributes.position; for (let i = 0; i < q.count; i += 3) tri(...[0, 1, 2].map((n) => [q.getX(i + n), q.getY(i + n), q.getZ(i + n)]), k); };
+for (const [x, z, y, s] of TREES) {
+  solidOf(new T.CylinderGeometry(0.16 * s, 0.24 * s, 2.4 * s, 5), x, y + 1.2 * s, z, '#8a6b4f');
+  solidOf(new T.IcosahedronGeometry(1.7 * s, Math.abs(x) > 62 || z < -66 ? 0 : 1), x, y + 3.6 * s, z, s > 1 ? '#7f9a70' : '#8ba77a');
+}
+cuts = 0;
+// hills, far bank and boats beyond the plan: scenery only
+{
+  const far = (x, z, r, h, k) => { const g = new T.ConeGeometry(r, h, 9).toNonIndexed(); g.translate(x, h / 2 - 8, z); const q = g.attributes.position; for (let i = 0; i < q.count; i += 3) tri(...[0, 1, 2].map((n) => [q.getX(i + n), q.getY(i + n), q.getZ(i + n)]), k); };
+  for (const [x, z, r, h] of [[-120, -170, 80, 62], [-30, -205, 90, 84], [70, -185, 85, 70], [150, -120, 75, 52], [-170, -60, 70, 44], [170, 10, 65, 38], [-165, 60, 55, 30]]) far(x, z, r, h, '#93a596');
+  for (const [x, z, r] of [[-20, 58, 0], [8, 55, 0.4], [20, 61, -0.3]]) box({ x, z, w: 4.5, d: 1.6, rot: r }, -0.9, 0, '#8a6b4f');
+  for (let i = 0; i < 38; i++) { const x = -104 + i * 5.6; if (Math.abs(x - 38) > 8) { const b = { x, z: 78 + 5 * Math.sin(i * 2.3), w: 5, d: 6, rot: 0.3 * Math.sin(i), y: 0.8 }; box(b, -1, 5 + 2 * Math.sin(i * 1.7), '#bdb8b0'); roof(b, 5 + 2 * Math.sin(i * 1.7), 3, '#8e8a8c'); } }
+}
+const geo = new T.BufferGeometry();
+geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+geo.setAttribute('cut', new T.Float32BufferAttribute(cut, 1));
+geo.computeVertexNormals();
+// The elevated camera fades whole buildings down to a low footprint when they hide the player.
+const FADES = 8; // buildings that can be faded at once. Narrow stepped lanes need more than four
+const fade = { ids: new Float32Array(FADES), amount: new Float32Array(FADES) };
+const clay = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+clay.onBeforeCompile = (s) => {
+  Object.assign(s.uniforms, { uId: { value: fade.ids }, uFade: { value: fade.amount } });
+  s.vertexShader = 'attribute float cut; varying float vCut;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvCut = cut;');
+  s.fragmentShader = `uniform float uId[${FADES}]; uniform float uFade[${FADES}]; varying float vCut;\n` + s.fragmentShader.replace('void main() {', `void main() {
+    float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    for (int i = 0; i < ${FADES}; i++) if (vCut > 0.5 && abs(vCut - uId[i]) < 0.5 && n < uFade[i]) discard;`);
+};
+function fadeOut(list, dt) {
+  const want = list.map(fadeId);
+  for (let i = 0; i < FADES; i++) {
+    const on = want.includes(fade.ids[i]);
+    fade.amount[i] = dt ? Math.max(0, Math.min(1, fade.amount[i] + (on ? 4 : -3) * dt)) : 0;
+    if (!on && fade.amount[i] === 0) { const next = want.find((k) => !fade.ids.includes(k)); fade.ids[i] = next ?? -1; }
+  }
+}
+const town = new T.Mesh(geo, clay);
+town.castShadow = town.receiveShadow = true;
+scene.add(town);
+const water = new T.Mesh(new T.PlaneGeometry(700, 60), new T.MeshLambertMaterial({ color: '#6f9db0' }));
+water.rotation.x = -Math.PI / 2; water.position.set(0, WATER, 60);
+water.receiveShadow = true;
+scene.add(water);
+const base = new T.Mesh(new T.PlaneGeometry(900, 900), new T.MeshLambertMaterial({ color: '#93a58a' }));
+base.rotation.x = -Math.PI / 2; base.position.y = -3;
+scene.add(base);
+
+// a 1.6 m person
+const who = new T.Group();
+{
+  const body = new T.Mesh(new T.CylinderGeometry(0.2, 0.34, 1.05, 12), new T.MeshLambertMaterial({ color: '#3d6fd1' }));
+  body.position.y = 0.53;
+  const head = new T.Mesh(new T.SphereGeometry(0.28, 14, 10), new T.MeshLambertMaterial({ color: '#f0c9a4' }));
+  head.position.y = 1.32;
+  const spot = new T.Mesh(new T.CircleGeometry(0.5, 20), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.28 }));
+  spot.rotation.x = -Math.PI / 2; spot.position.y = 0.05;
+  who.add(body, head, spot);
+  scene.add(who);
+}
+const p = { x: +(opts.x ?? 4), z: +(opts.z ?? 5), y: 0 };
+const settle = () => { p.y = Math.max(...SURFACES.map((s) => heightOn(s, p.x, p.z) ?? -9)); if (opts.low) p.y = anyGround(p.x, p.z); if (p.y < -5) p.y = 5; };
+settle();
+
+const cam = new T.PerspectiveCamera(45, 1, 0.3, 700);
+let mode = opts.mode ?? 'aerial', yaw = +(opts.yaw ?? 0), look = 0, pitch = 24, zoom = 1, going = null, head = heading(p.x, p.z, p.y);
+const aer = { yaw: +(opts.yaw ?? 205), pitch: +(opts.pitch ?? 38), dist: +(opts.dist ?? 165), x: 0, y: 2, z: -2 };
+const rad = T.MathUtils.degToRad;
+const ease = (from, to, k) => from + (to - from) * k;
+const now = () => performance.now();
+let zoom2 = +(opts.zoom ?? 0.5);
+function place(dt) {
+  const w = innerWidth, h = innerHeight - $('#bar').offsetHeight;
+  cam.aspect = w / h;
+  cam.clearViewOffset();
+  if (mode === 'aerial') {
+    cam.fov = w < h ? 58 : 38;
+    const c = Math.cos(rad(aer.pitch)) * aer.dist;
+    cam.position.set(aer.x - Math.sin(rad(aer.yaw + 180)) * c, aer.y + Math.sin(rad(aer.pitch)) * aer.dist, aer.z + Math.cos(rad(aer.yaw + 180)) * c);
+    cam.up.set(0, 1, 0);
+    if (aer.pitch > 89) { cam.up.set(0, 0, -1); cam.position.set(aer.x, aer.dist, aer.z); }
+    cam.lookAt(aer.x, aer.y, aer.z);
+  } else if (mode === 'fixed') {
+    // the camera of the town in the app today: north-west, 20 degrees down, 31 m away, 36 degree lens
+    cam.fov = 36;
+    const f = Math.cos(rad(20)) * Math.SQRT1_2;
+    cam.up.set(0, 1, 0);
+    cam.position.set(p.x + f * 31, p.y + 0.8 + Math.sin(rad(20)) * 31, p.z + f * 31);
+    cam.lookAt(p.x, p.y + 0.8, p.z);
+    cam.setViewOffset(w, h, 0, -0.13 * h, w, h);
+  } else if (mode === 'elevated') {
+    const still = !place.moved || now() - place.moved > 2600;
+    const view = still && zoom2 === 0.5 && !opts.novista && SIGHTLINES.find((l) => Math.hypot(l.from[0] - p.x, l.from[1] - p.z) < 3);
+    const l = view && Math.hypot(view.to[0] - p.x, view.to[1] - p.z);
+    const want = view ? [(view.to[0] - p.x) / l, (view.to[1] - p.z) / l] : heading(p.x, p.z, p.y, going ?? head);
+    const turn = Math.atan2(head[0] * want[1] - head[1] * want[0], head[0] * want[0] + head[1] * want[1]) * (dt ? 1 - Math.exp(-dt * (view ? 0.9 : 1.1)) : 1), c0 = Math.cos(turn), s0 = Math.sin(turn);
+    head = [head[0] * c0 - head[1] * s0, head[0] * s0 + head[1] * c0];
+    const a = Math.atan2(head[0], -head[1]) + look, hx = Math.sin(a), hz = -Math.cos(a);
+    const b = view ? { d: 11, pitch: 9 } : elevated(p.x, p.y, p.z, hx, hz, zoom2);
+    const first = !place.d || !dt, e = (f, t, k) => (first ? t : ease(f, t, 1 - Math.exp(-dt * k)));
+    place.d = e(place.d, b.d, 1.4); place.t = e(place.t, rad(b.pitch), 1.4);
+    place.x = e(place.x, p.x, 5); place.y = e(place.y, p.y, 3); place.z = e(place.z, p.z, 5);
+    const ty = place.y + 1.2, c = Math.cos(place.t) * place.d;
+    cam.fov = ELEVATED.fov + (view ? 10 : 0);
+    cam.up.set(0, 1, 0);
+    cam.position.set(place.x - Math.sin(a) * c, ty + Math.sin(place.t) * place.d, place.z + Math.cos(a) * c);
+    cam.lookAt(place.x, ty, place.z);
+    cam.setViewOffset(w, h, 0, -(view ? 0.2 : ELEVATED.low) * h, w, h);
+    // Fade what hides the player from where the camera is now, and from where it is going. The camera
+    // eases round bends, so checking only its goal left buildings in the way for a second or more.
+    const now_ = { d: place.d, pitch: (place.t * 180) / Math.PI };
+    fadeOut(view ? [] : [...new Set([...hiding(place.x, place.y, place.z, hx, hz, now_), ...hiding(p.x, p.y, p.z, hx, hz, b)])], dt);
+  } else {
+    const want = heading(p.x, p.z, p.y, going ?? head);
+    const k = dt ? 1 - Math.exp(-dt * 1.6) : 1;
+    const turn = Math.atan2(head[0] * want[1] - head[1] * want[0], head[0] * want[0] + head[1] * want[1]) * k, c0 = Math.cos(turn), s0 = Math.sin(turn);
+    head = [head[0] * c0 - head[1] * s0, head[0] * s0 + head[1] * c0];
+    const a = (mode === 'guided' ? Math.atan2(head[0], -head[1]) : yaw) + look;
+    const b = boom(p.x, p.y, p.z, Math.sin(a), -Math.cos(a), CAMERA.distance / zoom, mode === 'guided' ? CAMERA.pitches : [pitch]);
+    const first = !place.d || !dt;
+    place.d = first || b.d < place.d ? (first ? b.d : ease(place.d, b.d, 1 - Math.exp(-dt * 12))) : ease(place.d, b.d, 1 - Math.exp(-dt * 2));
+    place.t = first ? rad(b.pitch) : ease(place.t, rad(b.pitch), 1 - Math.exp(-dt * 3));
+    const ty = p.y + 1.5, c = Math.cos(place.t) * place.d;
+    cam.fov = CAMERA.fov;
+    cam.up.set(0, 1, 0);
+    cam.position.set(p.x - Math.sin(a) * c, ty + Math.sin(place.t) * place.d, p.z + Math.cos(a) * c);
+    cam.lookAt(p.x, ty, p.z);
+    cam.setViewOffset(w, h, 0, -CAMERA.low * h, w, h);
+  }
+  if (mode !== 'elevated') fade.amount.fill(0);
+  cam.updateProjectionMatrix();
+}
+
+const keys = {};
+addEventListener('keydown', (e) => { if (e.target.tagName !== 'SELECT') keys[e.key.toLowerCase()] = 1; });
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = 0; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
+const ptr = new Map();
+let stick = null;
+const cv = $('#c');
+cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); ptr.set(e.pointerId, [e.clientX, e.clientY]); if (mode !== 'aerial' && e.clientX < innerWidth * 0.5 && !stick) stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 }; });
+const up = (e) => { ptr.delete(e.pointerId); if (stick?.id === e.pointerId) stick = null; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointermove', (e) => {
+  const q = ptr.get(e.pointerId);
+  if (!q) return;
+  const dx = e.clientX - q[0], dy = e.clientY - q[1];
+  ptr.set(e.pointerId, [e.clientX, e.clientY]);
+  if (stick?.id === e.pointerId) { stick.dx = e.clientX - stick.x; stick.dy = e.clientY - stick.y; return; }
+  if (mode === 'aerial') { aer.yaw += dx * 0.3; aer.pitch = Math.max(8, Math.min(88, aer.pitch + dy * 0.2)); }
+  else if (ptr.size === 2 && mode === 'elevated') { const o = [...ptr].find(([id]) => id !== e.pointerId)[1]; zoom2 = Math.max(0, Math.min(1, zoom2 - (Math.hypot(e.clientX - o[0], e.clientY - o[1]) - Math.hypot(q[0] - o[0], q[1] - o[1])) * 0.003)); }
+  else if (mode === 'guided' || mode === 'elevated') look = Math.max(-0.7, Math.min(0.7, look + dx * 0.005));
+  else if (mode === 'orbit') { yaw += dx * 0.006; pitch = Math.max(4, Math.min(60, pitch + dy * 0.2)); }
+});
+cv.addEventListener('wheel', (e) => { const f = Math.exp(e.deltaY * 0.001); if (mode === 'aerial') aer.dist = Math.max(40, Math.min(260, aer.dist * f)); else if (mode === 'elevated') zoom2 = Math.max(0, Math.min(1, zoom2 + e.deltaY * 0.0008)); else zoom = Math.max(0.6, Math.min(2.5, zoom / f)); }, { passive: true });
+
+function move(dt) {
+  if (mode === 'aerial') return;
+  let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), mz = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
+  if (stick) { const l = Math.hypot(stick.dx, stick.dy); if (l > 8) { mx = stick.dx / l; mz = stick.dy / l; } }
+  const l = Math.hypot(mx, mz);
+  if (!l) return;
+  place.moved = now();
+  look *= 1 - Math.min(1, dt * 0.8);
+  const v = new T.Vector3(); cam.getWorldDirection(v); v.y = 0; v.normalize();
+  const dx = ((-v.z * mx - v.x * mz) / l) * WALK_SPEED * dt, dz = ((v.x * mx - v.z * mz) / l) * WALK_SPEED * dt;
+  for (const deg of [0, 25, -25, 50, -50, 75, -75]) {
+    const q = rad(deg), ax = (dx * Math.cos(q) - dz * Math.sin(q)) * Math.cos(q), az = (dx * Math.sin(q) + dz * Math.cos(q)) * Math.cos(q);
+    const x = p.x + ax, z = p.z + az, y = ground(x, z, p.y, 0.55);
+    if (y === null || BUILDINGS.some((b) => !b.arch && y < (b.flat ?? b.y + b.h) - 0.5 && inBuilding(b, x, z, 0.2))) continue;
+    Object.assign(p, { x, z, y });
+    const back = (dx * head[0] + dz * head[1]) / Math.hypot(dx, dz);
+    move.back = back < -0.6 ? (move.back ?? 0) + dt : 0;
+    going = move.back > 0.9 ? [dx, dz] : back < -0.6 ? going : null;
+    return;
+  }
+}
+
+const go = $('#go');
+for (const [id, name] of PLACES) go.add(new Option(name, id));
+go.onchange = () => { const q = PLACES.find((r) => r[0] === go.value); p.x = q[2]; p.z = q[3]; settle(); if (mode === 'aerial') set('elevated'); look = 0; place.d = 0; going = null; head = heading(p.x, p.z, p.y); go.blur(); };
+const HELP = { elevated: 'W A S D, or drag the left half to walk. Drag the right half to glance, pinch or scroll to zoom. Stand still at a viewpoint to see the view.', aerial: 'Drag to turn the model, scroll to zoom.', guided: 'W A S D, or drag the left half to walk. Drag the right half to glance around.', fixed: 'The current app camera, for comparison. W A S D, or drag the left half to walk.', orbit: 'W A S D, or drag the left half to walk. Drag the right half to turn freely.' };
+function set(m) { mode = m; look = 0; place.d = 0; if (m === 'orbit') yaw = Math.atan2(head[0], -head[1]); document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m)); $('#help').textContent = HELP[m]; }
+document.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { set(b.dataset.mode); b.blur(); }; });
+set(mode); if (opts.yaw) yaw = rad(+opts.yaw);
+
+const tags = [...PLAZAS.filter((q) => q.id !== 'tearoof' && q.id !== 'landing').map((q) => [q.name, ...[0, 1].map((k) => q.poly.reduce((s, v) => s + v[k], 0) / q.poly.length), q.y + 1]), ['Market Street', -27, -13, 12], ['Artisan Row', 22, 4, 10], ['Hill Crescent', 49, -30, 20], ['Lantern Lane', -2, 26, 9], ['Old Wall Walk', -50, 5, 8], ['Rooftop Walk', 31, 18, 8], ['Ferry Bridge, to future districts', 36, 62, 5], ['Your first home', 56.5, -32, 24], ['Clock Tower', -21.5, -60, 45], ['Observatory', 25, -57.5, 32]]
+  .map(([n, x, z, y]) => { const s = document.createElement('span'); s.textContent = n; $('#labels').append(s); return [s, new T.Vector3(x, y, z)]; });
+const v = new T.Vector3();
+function frame(now) {
+  const dt = Math.min(0.05, (now - (frame.t ?? now)) / 1000);
+  frame.t = now;
+  const w = innerWidth, h = innerHeight - $('#bar').offsetHeight;
+  if (frame.w !== w || frame.h !== h) { renderer.setSize(w, h); frame.w = w; frame.h = h; }
+  move(dt); place(dt);
+  who.position.set(p.x, p.y + 0.03, p.z);
+  who.visible = mode !== 'aerial';
+  who.scale.setScalar(1);
+  scene.fog.near = mode === 'aerial' ? 260 : 60; scene.fog.far = mode === 'aerial' ? 700 : 300;
+  renderer.render(scene, cam);
+  const taken = [];
+  for (const [s, at] of tags) {
+    v.copy(at).project(cam);
+    let show = mode === 'aerial' && v.z < 1 && Math.abs(v.x) < 0.97 && Math.abs(v.y) < 0.93;
+    const x = (v.x + 1) * w / 2, y = (1 - v.y) * h / 2, r = [x - s.textContent.length * 3.9 - 8, x + s.textContent.length * 3.9 + 8, y - 13, y + 13];
+    if (show && taken.some((q) => r[0] < q[1] && r[1] > q[0] && r[2] < q[3] && r[3] > q[2])) show = false;
+    if (show) taken.push(r);
+    s.style.display = show ? '' : 'none';
+    s.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  }
+  if (mode !== 'aerial') {
+    let best = null, bd = 99;
+    for (const s of SURFACES) { const y = heightOn(s, p.x, p.z); if (y !== null && Math.abs(y - p.y) < bd) { bd = Math.abs(y - p.y); best = s; } }
+    $('#where').textContent = best?.name ?? '';
+  } else $('#where').textContent = 'Town greybox';
+  window.info = renderer.info.render; window.player = p;
+  requestAnimationFrame(frame);
+}
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true; // the town does not move, so its shadow is drawn once
+requestAnimationFrame(frame);
+}
+</script>
+</html>

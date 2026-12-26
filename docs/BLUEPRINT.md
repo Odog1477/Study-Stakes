@@ -1,6 +1,7 @@
 # Study Stake — Implementation Blueprint
 
 Status: draft for approval · Version 1 · 2026-12-01
+**Partly superseded on 2026-12-02.** Read `GAME_DESIGN.md` first. Navigation (1), palette (2.1), avatar (4), world (8), asset plan (9) and phases (11) are replaced by the newer documents. Decorate mode (3.4), inventory, session flow (7) and the data notes (10) are still useful proposals.
 Source of truth for *current* behaviour remains the code and `supabase/migrations/`. This document defines where we are going and what "done" means at each step.
 
 ---

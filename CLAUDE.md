@@ -9,8 +9,9 @@ phase finishes, update it in the same change.
 Last audited: 2026-12-02, at commit `c143bee`.
 
 Where facts live: current behaviour is the code and `supabase/migrations/`.
-The proposed direction is `docs/WORLD.md` (world, navigation,
-art) and `docs/BLUEPRINT.md` (everything else). The original prototype is
+The proposed direction starts at `docs/GAME_DESIGN.md`, which lists the other design
+documents (visual target, art, town, character brief, avatar, housing, production). `docs/WORLD.md` describes the town in the
+app today. `docs/BLUEPRINT.md` is older and partly superseded. The original prototype is
 `docs/prototype/`. If they disagree, the code describes today.
 
 ## Product and vision
@@ -33,6 +34,12 @@ phones, maintainable code, and preserving what already works.
 - The owner asked for a visual prototype of the home environment first
   (2026-12-02), then for a world-first direction with a first playable town,
   built in reversible steps. Decisions W1-W8 in `docs/WORLD.md` are still open.
+- Since 2026-12-02 the project is in pre-production. No large visual rebuild, clothing batch,
+  engine migration, reward, unlock or monetisation change without approval. Decisions P1-P12
+  (P1 greybox direction provisionally approved, P2 camera being refined to an elevated one, P7 Blender approved)
+  are in `docs/PRODUCTION.md` and the quality gates G1-G5 in `docs/ART_DIRECTION.md`.
+- Do not claim physical-device testing that has not happened. Do not assume more procedural
+  geometry is the answer to an art problem.
 
 ## Engineering rules
 
@@ -125,6 +132,30 @@ preserved at `bc90a57`. Design intent is in `docs/WORLD.md`.
 - No building has an interior except Home: cards open the existing features. No audio,
   haptics or other people.
 
+## Premium slice and Art lab (developer-only, not the live town)
+
+Goal: prove outstanding quality in one small area, Lantern Square to Market Street. Not the whole town.
+
+- `tools/blender/`: `kit.py` (materials and modelling), `slice_target.py` (pictures), `bake_slice.py` (one corner for
+  the app, about 15 minutes), `rig_test.py` (42-bone test person with swappable garments), `retarget_test.py`
+  (CC0 library clips on that rig; the downloads in `tools/blender/cc0/` are listed in `assets/world/LICENSES.md`). Commands and
+  pipeline: `docs/VISUAL_TARGET.md` section 3. Blender 5.3 is in `%LOCALAPPDATA%\Programs\Blender-5.3`.
+- `src/app/art-lab.tsx`, `ArtLabScene.tsx`, `src/world/assets/artLab.ts`: view both, with a readout. Reached from the "Art lab" button by the coins in the town, or from Profile,
+  in development builds. Release builds leave the files out through `__DEV__`.
+- Walls use tiling textures plus a baked light texture. Small parts use baked corner colours. Only
+  built-in three.js materials, so a WebGPU renderer stays possible. Do not add custom shaders here.
+- Brightness limits (`LIGHT`, `DETAIL`) and `TILE_SIZE` must match between `bake_slice.py` and the app.
+- The test person is not the character design. No character or clothing batch before the owner
+  approves the design in `docs/CHARACTER_BRIEF.md`.
+- CC0 downloads: show source, size, licence and use, then wait for approval.
+
+## Greybox of the next town
+
+A design study, not used by the app. `tools/greybox/layout.mjs` is the plan as data,
+`check.test.mjs` tests routes, slopes, headroom, views and camera room, and `build.mjs` writes
+`docs/greybox/town.html`. It loads three.js r128 from a CDN, separate from the app's version.
+The preview images in `docs/greybox/` are screenshots taken by hand. `elevated()` and `hiding()` in `layout.mjs` are the candidate camera.
+
 ## 3D implementation (Phase 0)
 
 three.js + React Three Fiber 9 on `expo-gl`; the web preview uses the DOM canvas.
@@ -157,6 +188,9 @@ battery, and Android have no recorded measurement.
 6. 2026-12-02: island town prototype, in-game phone and blue-hour palette.
 7. 2026-12-02: owner rejected the island's art direction. Terraced town, app opens in the
    world without tabs, new palette (not yet approved).
+8. 2026-12-02: owner found the terraced town better but well below target, and asked for
+   pre-production first. Design documents, greybox and avatar proportion study written.
+9. 2026-12-03: Blender installed. Elevated camera study, slice pictures, Art lab with a baked corner and rig test.
 
 ## Decisions
 
@@ -205,6 +239,7 @@ npx tsc --noEmit
 npx expo lint
 npx expo-doctor
 node --test tools/tests/pathfinding.test.mjs tools/tests/world.test.mjs
+node --test tools/greybox/check.test.mjs
 npm run test:permissions   # local Supabase
 npm run test:db            # needs a Postgres
 npm run test:e2e           # creates an account; refuses hosted by default

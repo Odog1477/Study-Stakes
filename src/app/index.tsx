@@ -77,7 +77,7 @@ export default function World() {
   const focused = useIsFocused();
   // Only one canvas in memory: these screens have their own.
   const path = usePathname();
-  const otherCanvas = path === '/world-lab' || path === '/home';
+  const otherCanvas = path === '/world-lab' || path === '/art-lab' || path === '/home';
   const { session } = useAuth();
   const { wallet, equipped, activeSession } = useAccount();
   const sessions = useSessions();
@@ -305,16 +305,29 @@ export default function World() {
               <T variant="heading" style={sign}>{place === 'square' ? district : PLACES[place].name}</T>
               {showPerf && perf ? <T variant="caption" style={sign}>{`${perf.fps} fps, worst ${perf.worstMs} ms, ${perf.calls} calls, ${(perf.tris / 1000).toFixed(0)}k tris`}</T> : null}
             </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Account, ${wallet?.balance ?? 0} Focus Coins`}
-              onPress={() => openPhone('profile')}
-              style={({ pressed }) => ({ minHeight: 44, paddingLeft: 14, paddingRight: 5, flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.pill, backgroundColor: world.paper, transform: [{ scale: pressed ? 0.95 : 1 }] })}>
-              <Coin amount={wallet?.balance ?? '–'} tint={world.ink} />
-              <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: world.shell, alignItems: 'center', justifyContent: 'center' }}>
-                <T variant="label">{(session?.user.email ?? '?')[0].toUpperCase()}</T>
-              </View>
-            </Pressable>
+            <View pointerEvents="box-none" style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              {/* Developer shortcut to the new art. Not in release builds. */}
+              {__DEV__ && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Art lab, developer test of the new art"
+                  onPress={() => router.push('/art-lab')}
+                  style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.pill, backgroundColor: world.paper, opacity: pressed ? 0.8 : 1 })}>
+                  <Icon name="image" size={16} tint={world.ink} />
+                  <T variant="label" style={{ color: world.ink }}>Art lab</T>
+                </Pressable>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Account, ${wallet?.balance ?? 0} Focus Coins`}
+                onPress={() => openPhone('profile')}
+                style={({ pressed }) => ({ minHeight: 44, paddingLeft: 14, paddingRight: 5, flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.pill, backgroundColor: world.paper, transform: [{ scale: pressed ? 0.95 : 1 }] })}>
+                <Coin amount={wallet?.balance ?? '–'} tint={world.ink} />
+                <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: world.shell, alignItems: 'center', justifyContent: 'center' }}>
+                  <T variant="label">{(session?.user.email ?? '?')[0].toUpperCase()}</T>
+                </View>
+              </Pressable>
+            </View>
           </View>
 
           {!phone && (

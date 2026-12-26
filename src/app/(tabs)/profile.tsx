@@ -106,7 +106,8 @@ export default function Profile() {
         ) : (
           <Row icon="map" title="Back to town" subtitle="Leave the classic view" onPress={() => router.dismissTo('/')} last={!__DEV__} />
         )}
-        {__DEV__ && <Row icon="box" title="World lab" subtitle="Developer 3D performance test" onPress={() => router.push('/world-lab')} last />}
+        {__DEV__ && <Row icon="box" title="World lab" subtitle="Developer 3D performance test" onPress={() => router.push('/world-lab')} />}
+        {__DEV__ && <Row icon="image" title="Art lab" subtitle="Developer test of the new art and rig" onPress={() => router.push('/art-lab')} last />}
       </Card>
 
       {flagged.length > 0 && (

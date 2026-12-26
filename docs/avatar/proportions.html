@@ -1,0 +1,70 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Avatar proportion study</title>
+<style>
+body{margin:0;background:#efe9dd;color:#2c2a33;font:16px/1.45 system-ui,sans-serif;width:1400px}
+main{padding:32px 40px}
+h1{font-size:30px;margin:0 0 4px}
+p{margin:0 0 18px;max-width:900px}
+svg{display:block;width:1320px;height:760px}
+text{font:16px system-ui,sans-serif;fill:#2c2a33}
+.b{font-weight:700;font-size:20px}
+.s{fill:#5d5966;font-size:14px}
+</style>
+<main>
+<h1>Three proportion candidates, same person, same outfit</h1>
+<p>A construction study to choose proportions. It is not character art, and the final design needs a character artist. All three stand 1.6 m tall in the world. The small figure beside each one is the size it appears on a 393 x 852 phone at the greybox camera distance of 12.5 m.</p>
+<svg id="s" viewBox="0 0 1320 760"></svg>
+</main>
+<script>
+const INK = '#3a3038', SKIN = '#d99a73', SHADE = '#c27f5c', HAIR = '#4a2c25', HAIR2 = '#6b4234', KNIT = '#c9833f', KNIT2 = '#a9682c', SHIRT = '#f3ead9', SKIRT = '#3f5568', SKIRT2 = '#2f4252', SOCK = '#e9dcc5', SHOE = '#6a3b2a';
+const el = (d, f, x = '') => `<path d="${d}" fill="${f}" ${x}/>`;
+// Standing figure, feet at (0,0), height h, `heads` tall. Everything is derived from head size and leg length.
+function figure(h, heads) {
+  const H = h / heads, hw = H * (heads < 4 ? 0.47 : heads < 5 ? 0.43 : 0.385); // half head width
+  const top = -h, chin = top + H, body = h - H, leg = body * (0.47 + (heads - 3) * 0.03);
+  const hip = -leg, neck = chin - H * 0.03, sh = neck + body * 0.075;
+  const sw = H * 0.1 + body * 0.105, ww = sw * 0.7, hipw = sw * 0.9, lw = body * 0.036 + H * 0.028, cy = top + H * 0.55;
+  const arm = (s) => { const x = sw * s, hand = hip + body * 0.05, hx = x * 1.5;
+    return el(`M${x * 0.72} ${sh - 2} C${x * 1.15} ${sh} ${x * 1.3} ${sh + body * 0.12} ${hx + lw * 0.55 * s} ${hand - body * 0.05} L${hx - lw * 0.95 * s} ${hand - body * 0.035} C${x * 0.95} ${sh + body * 0.2} ${x * 0.8} ${sh + body * 0.16} ${x * 0.62} ${sh + body * 0.13}Z`, s < 0 ? KNIT2 : KNIT)
+      + `<ellipse cx="${hx - lw * 0.15 * s}" cy="${hand}" rx="${lw * 0.72}" ry="${lw * 0.95}" fill="${SKIN}"/>`
+      + `<rect x="${hx - lw * 0.95}" y="${hand - body * 0.062}" width="${lw * 1.7}" height="${body * 0.032}" rx="3" fill="${SHIRT}"/>`; };
+  const legs = [-1, 1].map((s) => { const x = hipw * 0.46 * s;
+    return el(`M${x - lw} ${hip} L${x + lw} ${hip} L${x + lw * 0.72} ${-lw * 0.9} L${x - lw * 0.72} ${-lw * 0.9}Z`, s < 0 ? SHADE : SKIN)
+      + el(`M${x - lw * 0.86} ${-leg * 0.5} L${x + lw * 0.86} ${-leg * 0.5} L${x + lw * 0.76} ${-lw * 0.6} L${x - lw * 0.76} ${-lw * 0.6}Z`, SOCK)
+      + el(`M${x - lw * 1.02} 0 C${x - lw * 1.15} ${-lw * 1.5} ${x - lw * 0.4} ${-lw * 1.75} ${x} ${-lw * 1.75} C${x + lw * 0.4} ${-lw * 1.75} ${x + lw * 1.15} ${-lw * 1.5} ${x + lw * 1.02} 0Z`, SHOE); }).join('');
+  const hem = hip + leg * 0.3;
+  const skirt = el(`M${-ww} ${hip - body * 0.1} L${ww} ${hip - body * 0.1} L${hipw * 1.42} ${hem} Q0 ${hem + body * 0.035} ${-hipw * 1.42} ${hem}Z`, SKIRT)
+    + [-0.6, -0.2, 0.2, 0.6].map((k) => `<path d="M${ww * k} ${hip - body * 0.06} L${hipw * 1.4 * k} ${hem + body * 0.01}" stroke="${SKIRT2}" stroke-width="${h * 0.005}" fill="none"/>`).join('');
+  const torso = el(`M${-sw} ${sh + 1} Q${-sw * 0.6} ${neck} 0 ${neck} Q${sw * 0.6} ${neck} ${sw} ${sh + 1} L${ww * 1.12} ${hip - body * 0.03} Q0 ${hip + body * 0.005} ${-ww * 1.12} ${hip - body * 0.03}Z`, KNIT)
+    + el(`M${-ww * 1.12} ${hip - body * 0.065} L${ww * 1.12} ${hip - body * 0.065} L${ww * 1.1} ${hip - body * 0.025} Q0 ${hip + body * 0.01} ${-ww * 1.1} ${hip - body * 0.025}Z`, KNIT2)
+    + el(`M${-sw * 0.46} ${neck + 1} L0 ${sh + body * 0.06} L${sw * 0.46} ${neck + 1} L${sw * 0.2} ${neck - 4} L${-sw * 0.2} ${neck - 4}Z`, SHIRT);
+  const neckP = `<rect x="${-H * 0.1}" y="${chin - H * 0.1}" width="${H * 0.2}" height="${H * 0.17}" fill="${SHADE}"/>`;
+  const back = el(`M${-hw * 1.08} ${cy} C${-hw * 1.2} ${top - H * 0.1} ${hw * 1.2} ${top - H * 0.1} ${hw * 1.08} ${cy} C${hw * 1.2} ${chin} ${hw * 0.9} ${chin + H * 0.1} ${hw * 0.55} ${chin + H * 0.08} L${-hw * 0.55} ${chin + H * 0.08} C${-hw * 0.9} ${chin + H * 0.1} ${-hw * 1.2} ${chin} ${-hw * 1.08} ${cy}Z`, HAIR);
+  const face = [-1, 1].map((s) => `<ellipse cx="${hw * 0.93 * s}" cy="${cy + H * 0.06}" rx="${H * 0.05}" ry="${H * 0.075}" fill="${SHADE}"/>`).join('')
+    + el(`M${-hw * 0.9} ${cy - H * 0.2} C${-hw * 0.98} ${cy + H * 0.2} ${-hw * 0.55} ${chin} 0 ${chin} C${hw * 0.55} ${chin} ${hw * 0.98} ${cy + H * 0.2} ${hw * 0.9} ${cy - H * 0.2} C${hw * 0.7} ${top} ${-hw * 0.7} ${top} ${-hw * 0.9} ${cy - H * 0.2}Z`, SKIN);
+  const er = H * (heads < 4 ? 0.085 : heads < 5 ? 0.074 : 0.06), ey = cy + H * 0.08;
+  const eyes = [-1, 1].map((s) => { const x = hw * 0.45 * s;
+    return `<ellipse cx="${x}" cy="${ey}" rx="${er * 0.82}" ry="${er * 1.12}" fill="#fff8ef"/><ellipse cx="${x}" cy="${ey + er * 0.08}" rx="${er * 0.6}" ry="${er * 0.95}" fill="#4d6b4a"/><ellipse cx="${x}" cy="${ey + er * 0.1}" rx="${er * 0.3}" ry="${er * 0.5}" fill="${INK}"/><circle cx="${x + er * 0.22}" cy="${ey - er * 0.4}" r="${er * 0.2}" fill="#fff"/>`
+      + `<path d="M${x - er} ${ey - er * 0.55} Q${x} ${ey - er * 1.6} ${x + er} ${ey - er * 0.55}" stroke="${INK}" stroke-width="${er * 0.3}" fill="none" stroke-linecap="round"/><path d="M${x - er * 0.8} ${ey - er * 1.95} Q${x} ${ey - er * 2.4} ${x + er * 0.8} ${ey - er * 1.95}" stroke="${HAIR}" stroke-width="${er * 0.3}" fill="none" stroke-linecap="round"/>`
+      + `<ellipse cx="${x * 1.3}" cy="${ey + er * 1.9}" rx="${er * 0.75}" ry="${er * 0.38}" fill="#d2664f" opacity=".35"/>`; }).join('')
+    + `<path d="M${-H * 0.018} ${ey + er * 1.5} Q0 ${ey + er * 1.85} ${H * 0.018} ${ey + er * 1.5}" stroke="${SHADE}" stroke-width="${er * 0.25}" fill="none" stroke-linecap="round"/><path d="M${-H * 0.06} ${ey + er * 2.5} Q0 ${ey + er * 3.15} ${H * 0.06} ${ey + er * 2.5}" stroke="#8d3f36" stroke-width="${er * 0.26}" fill="none" stroke-linecap="round"/>`;
+  const fringe = el(`M${-hw * 1.05} ${cy + H * 0.12} C${-hw * 1.2} ${top - H * 0.07} ${hw * 1.2} ${top - H * 0.07} ${hw * 1.05} ${cy + H * 0.12} C${hw * 0.95} ${cy - H * 0.08} ${hw * 0.75} ${cy - H * 0.15} ${hw * 0.5} ${top + H * 0.24} C${hw * 0.2} ${cy - H * 0.05} ${-hw * 0.5} ${cy - H * 0.06} ${-hw * 0.72} ${cy - H * 0.12} C${-hw * 0.92} ${cy - H * 0.05} ${-hw * 0.98} ${cy} ${-hw * 1.05} ${cy + H * 0.12}Z`, HAIR)
+    + `<path d="M${-hw * 0.7} ${top + H * 0.2} Q0 ${top + H * 0.02} ${hw * 0.6} ${top + H * 0.16}" stroke="${HAIR2}" stroke-width="${H * 0.035}" fill="none" stroke-linecap="round"/>`;
+  return `<ellipse cx="0" cy="2" rx="${sw * 1.5}" ry="${h * 0.018}" fill="#000" opacity=".16"/>` + back + legs + skirt + arm(-1) + arm(1) + torso + neckP + face + eyes + fringe;
+}
+const all = [
+  [3.25, 'A. 3.25 heads', 'Cutest, biggest face on a phone.', 'Clothes become small. Closest to existing toy-like games.'],
+  [4.25, 'B. 4.25 heads (recommended)', 'Expressive face and real room for outfits.', 'Fits doorways and chairs at believable sizes.'],
+  [5.5, 'C. 5.5 heads', 'Best for fashion and elegant poses.', 'Face is small in the world. Stiff animation shows most.'],
+];
+const h = 560, base = 620, px = (852 * 1.6) / (2 * 12.5 * Math.tan((28 * Math.PI) / 180));
+document.getElementById('s').innerHTML = all.map(([n, name, a, b], i) => {
+  const x = 190 + i * 440, H = h / n;
+  let lines = '';
+  for (let k = 0; k <= n; k++) lines += `<path d="M${x - 165} ${base - h + k * H} H${x + 165}" stroke="#b9ae9b" stroke-width="1"/>`;
+  return `${i === 1 ? `<rect x="${x - 185}" y="10" width="425" height="740" rx="14" fill="#f8f4ea"/>` : ''}${lines}<path d="M${x - 165} ${base} H${x + 225}" stroke="#7c7263" stroke-width="2"/>
+  <g transform="translate(${x} ${base})">${figure(h, n)}</g><g transform="translate(${x + 198} ${base})">${figure(px, n)}</g>
+  <text class="b" x="${x - 165}" y="665">${name}</text><text x="${x - 165}" y="692">${a}</text><text class="s" x="${x - 165}" y="716">${b}</text>`;
+}).join('');
+</script>

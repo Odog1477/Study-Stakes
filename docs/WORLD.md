@@ -1,4 +1,7 @@
-# Study Stake: world direction, second pass
+# Study Stake: the town in the app today (second prototype)
+
+**Describes `827c63d`.** The owner found it better but still well below the target. The next town is
+planned in `TOWN_PLAN.md`, and the overall direction in `GAME_DESIGN.md`.
 
 Status: 2026-12-02, after the owner rejected the island prototype (`bc90a57`) as art
 direction. That commit is the checkpoint for it. Nothing here changes the economy or
@@ -144,7 +147,7 @@ buildings and props are the next best use of an artist or Blender.
 |---|---|---|
 | W1 | "Every lit window is someone studying" | Open |
 | W2 | Palette in section 4 | Open; replaces the blue-hour pastels |
-| W3 | Fixed-direction perspective camera, not free third person | Open |
+| W3 | Fixed-direction perspective camera, not free third person | Replaced for the next town by the street camera (P2) |
 | W4 | App opens in the world, no tabs | Asked for by the owner 2026-12-02 |
 | W5 | Allow Blender and CC0 packs | Open |
 | W6 | Budget for a character artist, after the skinning test | Open |

@@ -51,3 +51,6 @@ service-account*.json
 # Windows
 *.lnk
 Thumbs.db
+
+# CC0 animation pack, re-download from the link in assets/world/LICENSES.md
+tools/blender/cc0/quaternius-ual-standard/

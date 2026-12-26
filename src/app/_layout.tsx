@@ -28,6 +28,7 @@ function RootNavigator() {
       {/* Phase 0 developer test screen; the entry point is hidden outside development. */}
       <Stack.Protected guard={signedIn && __DEV__}>
         <Stack.Screen name="world-lab" options={{ animation: 'slide_from_right', gestureEnabled: false }} />
+        <Stack.Screen name="art-lab" options={{ animation: 'slide_from_right', gestureEnabled: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" />
