@@ -1,1 +1,1 @@
-# Study-Stake
+# Study-Stakes
